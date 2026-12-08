@@ -17,6 +17,7 @@ from frozen_ptq_to_netprog import write_model
 from inspect_frozen_artifacts import LAYERS, inspect, require
 from frozen_output_safety import preflight, protected_paths, publish_bytes, remove_success_manifest
 from verify_frozen_weight_banks import BASES, verify
+from stage2_program_verifier import verify_program
 from fpga_model import netprog, gen_netprog_vectors
 from fpga_model.gen_netprog_vectors import write_tb_meta
 
@@ -40,10 +41,22 @@ def input_image(chw: list[int]) -> tuple[list, list[int]]:
 
 
 def golden_output(logits: list[int]) -> list[int]:
-    require(len(logits) == 10 and all(type(v) is int and -128 <= v <= 127 for v in logits),
+    require(isinstance(logits, list) and len(logits) == 10
+            and all(type(v) is int and -128 <= v <= 127 for v in logits),
             "expected ten signed FC2 logits")
     return [sum((logits[c] & 255) << (8 * c) for c in range(8)),
             (logits[8] & 255) | ((logits[9] & 255) << 8)]
+
+
+def validated_prediction(logits, prediction, *, label: str) -> int:
+    """Check raw JSON values before any INT8 conversion or lane packing."""
+    golden_output(logits)
+    require(type(prediction) is int and 0 <= prediction < 10,
+            f"{label}: argmax must be an integer in 0..9")
+    first_maximum = max(range(10), key=logits.__getitem__)
+    require(prediction == first_maximum,
+            f"{label}: argmax differs from first maximum of signed FC2 logits")
+    return prediction
 
 
 def verify_geometry(packed: dict, q: dict) -> None:
@@ -64,40 +77,6 @@ def verify_geometry(packed: dict, q: dict) -> None:
                 and layer["n"][:count] == row["n"]
                 and layer["relu"][:count] == [int(LAYERS[i][2])] * count,
                 f"{NAMES[i]}: qparam mismatch")
-
-
-def verify_program(path: Path, packed: dict) -> None:
-    lines = path.read_text(encoding="ascii").splitlines()
-    passes = [i for i, line in enumerate(lines) if line.startswith("# pass ")]
-    require(len(passes) == 27, "expected 27 compute passes")
-    swap = f"W {netprog.R.CONTROL:03X} {netprog._field('CONTROL', LAYER_SWAP=1):08X}"
-    require(lines.count(swap) == 6, "expected six layer swaps")
-    require(lines.count("S 0 360") == 2, "both Conv1 passes must consume 864-beat input")
-    require([line for line in lines if line.startswith("M ")] == ["M 0 1", "M 1 1"],
-            "expected two signed-logit output frames")
-    weight_addr = f"W {netprog.R.W_ADDR:03X} "
-    weight_data = f"W {netprog.R.W_DATA:03X} "
-    require(sum(line.startswith(weight_addr) for line in lines) == 8
-            and sum(line.startswith(weight_data) for line in lines) == 8 * 6086,
-            "resident weight load count mismatch")
-    cursor = lines.index("# weights") + 1
-    for bank in range(8):
-        require(lines[cursor] ==
-                f"W {netprog.R.W_ADDR:03X} {(bank << netprog.R.W_ADDR_BANK_LSB):08X}",
-                f"resident weight bank {bank} address mismatch")
-        cursor += 1
-        expected_bytes = [f"W {netprog.R.W_DATA:03X} {value:02X}" for value in
-                          packed["banks"][bank][:6086]]
-        require(lines[cursor:cursor + 6086] == expected_bytes,
-                f"resident weight bank {bank} byte mismatch")
-        cursor += 6086
-    expected = [(layer, tile) for layer in packed["layers"] for tile in range(layer["tiles"])]
-    for start, (layer, tile) in zip(passes, expected, strict=True):
-        require(lines[start] == f"# pass {layer['name']} tile {tile}", "pass order mismatch")
-        config = [f"W {addr:03X} {value:08X}" for addr, value in
-                  netprog.config_words(layer, tile)]
-        require(lines[start + 1:start + 1 + len(config)] == config,
-                f"{layer['name']} tile {tile}: register configuration mismatch")
 
 
 def read_mem(path: Path) -> list[int]:
@@ -138,6 +117,13 @@ def generate(artifact_root: Path, source_root: Path, golden_dir: Path, output_di
             and golden["checkpoint_sha256"] == checked["checkpoint_sha256"]
             and golden["artifact_hashes"] == checked["artifact_hashes"]
             and len(golden["samples"]) == 3, "Task 4 golden provenance mismatch")
+    for i, item in enumerate(golden["samples"]):
+        require(isinstance(item, dict), f"golden manifest sample {i} malformed")
+        validated_prediction(item.get("logits"), item.get("argmax"),
+                             label=f"manifest sample {i}")
+        require(type(item.get("label")) is int and 0 <= item["label"] < 10
+                and item.get("class") == checked["classes"][item["label"]],
+                f"manifest sample {i}: label/class mismatch")
     golden_files = [golden_path] + [golden_dir / f"sample_{i}.json" for i in range(3)]
     protected = protected_paths(artifact_root, checked, source_root, extra=golden_files)
     destinations = [output_dir / "frozen_netprog_model.json"]
@@ -179,6 +165,14 @@ def _generate_staged(artifact_root, source_root, golden_dir, golden, checked,
     for i, item in enumerate(golden["samples"]):
         sample_path = golden_dir / f"sample_{i}.json"
         sample = json.loads(sample_path.read_text())
+        require(isinstance(sample, dict), f"golden sample {i} malformed")
+        validated_prediction(sample.get("logits"), sample.get("argmax"),
+                             label=f"golden sample {i}")
+        require(type(sample.get("label")) is int and sample.get("label") == item["label"]
+                and sample.get("class") == item["class"],
+                f"golden sample {i}: label/class mismatch")
+        outputs = sample.get("outputs_chw_int8")
+        golden_output(outputs.get("fc2") if isinstance(outputs, dict) else None)
         require(sample["path"] == item["path"] and sample["image_sha256"] == item["image_sha256"]
                 and sample["input_sha256"] == item["input_sha256"]
                 and sample["logits"] == item["logits"] and sample["argmax"] == item["argmax"]
@@ -191,11 +185,16 @@ def _generate_staged(artifact_root, source_root, golden_dir, golden, checked,
         expected_output = golden_output(sample["logits"])
         name = f"stage2_real_{i}"
         emitted = netprog.emit_program(model, [image], output_dir, name)
+        require(len(emitted["logits"]) == 1 and len(emitted["meta"]["expected_argmax"]) == 1,
+                f"{name}: emitter prediction shape mismatch")
+        validated_prediction(emitted["logits"][0], emitted["meta"]["expected_argmax"][0],
+                             label=f"{name} emitter")
         require(emitted["logits"] == [sample["logits"]],
                 f"{name}: netprog/golden logits mismatch")
+        require(emitted["meta"]["expected_argmax"] == [sample["argmax"]],
+                f"{name}: emitter/golden argmax mismatch")
         netprog._write_mem(output_dir / f"{name}_exp.mem", expected_output, 64)
         meta = emitted["meta"]
-        meta["expected_argmax"] = [sample["argmax"]]
         meta["golden_logits"] = sample["logits"]
         meta["expected_source"] = "Task 4 independent canonical golden"
         meta["golden_sample_sha256"] = sha256(sample_path)

@@ -45,12 +45,13 @@ def synthetic_golden(artifacts, tmp_path):
     records = []
     for i in range(3):
         sample = {"path": f"validation/sample_{i}.jpg", "image_sha256": f"image-{i}",
+                  "label": i, "class": checked["classes"][i],
                   "input_sha256": input_sha, "input_chw_int8": zero,
                   "outputs_chw_int8": {"fc2": [0] * 10},
                   "logits": [0] * 10, "argmax": 0}
         (golden_dir / f"sample_{i}.json").write_text(json.dumps(sample))
         records.append({key: sample[key] for key in
-                        ("path", "image_sha256", "input_sha256", "logits", "argmax")})
+                        ("path", "image_sha256", "input_sha256", "label", "class", "logits", "argmax")})
     (golden_dir / "manifest.json").write_text(json.dumps({
         "model": checked["model"], "checkpoint_sha256": checked["checkpoint_sha256"],
         "artifact_hashes": checked["artifact_hashes"], "samples": records}))
@@ -80,7 +81,7 @@ def test_program_structure_metadata_and_determinism(synthetic_golden, tmp_path):
         lines = program.read_text().splitlines()
         lines[lines.index("S 0 360")] = "S 1 360"
         program.write_text("\n".join(lines) + "\n")
-        with pytest.raises(ValueError, match="both Conv1 passes"):
+        with pytest.raises(ValueError, match="input frame reuse"):
             verify_program(program, packed)
         program.write_bytes((second / program.name).read_bytes())
         lines = program.read_text().splitlines()
