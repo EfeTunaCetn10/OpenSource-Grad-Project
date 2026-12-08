@@ -123,3 +123,17 @@ def test_provenance_hash_mismatch(artifacts):
     (ptq / "statistics.json").write_text("changed")
     with pytest.raises(ValueError, match="hash mismatch"):
         inspector.inspect(ptq, source_root=root)
+
+
+def test_relocated_absolute_input_provenance(artifacts):
+    root, ptq, q, _, save = artifacts
+    altered = copy.deepcopy(q)
+    old_path, digest = next(iter(altered["input_sha256"].items()))
+    relocated = "/obsolete/repository/cnn_pipeline/" + str(Path(old_path).relative_to(root / "cnn_pipeline"))
+    altered["input_sha256"] = {relocated: digest}
+    save(altered)
+    assert inspector.inspect(ptq, source_root=root)["checkpoint_sha256"] == digest
+    altered["input_sha256"] = {relocated: "0" * 64, old_path: digest}
+    save(altered)
+    with pytest.raises(ValueError, match="hash mismatch"):
+        inspector.inspect(ptq, source_root=root)

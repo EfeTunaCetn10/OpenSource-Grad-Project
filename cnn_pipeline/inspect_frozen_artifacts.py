@@ -83,6 +83,9 @@ def inspect(artifact_root, *, source_root=None, qparams=None, weights=None,
     require(CHECKPOINT_SHA256 in inputs.values(), "checkpoint missing from input provenance")
     for name, digest in inputs.items():
         path = Path(name)
+        if path.is_absolute() and not path.exists() and "cnn_pipeline" in path.parts:
+            # Frozen provenance may retain the repository's previous absolute root.
+            path = source_root.joinpath(*path.parts[path.parts.index("cnn_pipeline"):])
         check_hash(path if path.is_absolute() else source_root / path, digest, "input provenance")
     sources = q.get("source_sha256")
     require(isinstance(sources, dict) and sources, "missing source provenance")
