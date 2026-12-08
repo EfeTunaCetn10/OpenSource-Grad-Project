@@ -6,18 +6,24 @@ import argparse
 import copy
 import importlib.util
 import json
-import sys
 import tempfile
 from pathlib import Path
 
-from v3_ref import ROWS, argmax_first, conv, flatten_hwc, pack_word, pool2x2, requant_layer, tile_major_words
+if __package__:
+    from .v3_ref import ROWS, argmax_first, conv, flatten_hwc, pack_word, pool2x2, requant_layer, tile_major_words
+else:
+    from v3_ref import ROWS, argmax_first, conv, flatten_hwc, pack_word, pool2x2, requant_layer, tile_major_words
 
-ROOT = Path(__file__).resolve().parent.parent
-COMMON = ROOT / "sw" / "common"
-if str(COMMON) not in sys.path:
-    sys.path.insert(0, str(COMMON))
 try:
-    import accel_regs as R
+    if __package__:
+        from . import accel_regs as R
+    else:
+        common = Path(__file__).resolve().parent.parent / "sw" / "common" / "accel_regs.py"
+        spec = importlib.util.spec_from_file_location("fpga_accel_regs", common)
+        if spec is None or spec.loader is None:
+            raise ModuleNotFoundError("accel_regs")
+        R = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(R)
 except ModuleNotFoundError as exc:
     raise SystemExit("run 'python model/gen_regmap.py' first") from exc
 

@@ -9,7 +9,7 @@ import torch
 
 from frozen_ptq_to_netprog import convert
 from inspect_frozen_artifacts import LAYERS, require, sha256
-from netprog import pack_model
+from fpga_model.netprog import pack_model
 
 BASES = (0, 54, 486, 1350, 2502, 3654, 5958)
 END = 6086

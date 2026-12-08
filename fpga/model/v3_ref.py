@@ -6,7 +6,10 @@ Activations are x[h][w][c]; accumulators wrap to signed INT32 like the engine.
 
 from __future__ import annotations
 
-from requant_ref import requant_ref
+if __package__:
+    from .requant_ref import requant_ref
+else:
+    from requant_ref import requant_ref
 
 ROWS = 8
 

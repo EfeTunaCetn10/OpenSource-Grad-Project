@@ -8,7 +8,7 @@ import pytest
 
 from generate_stage2_programs import (generate, golden_output, input_image,
                                       read_mem, verify_program)
-import netprog
+from fpga_model import netprog
 from inspect_frozen_artifacts import inspect
 from test_inspect_frozen_artifacts import artifacts  # noqa: F401
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from pathlib import Path
 
 import torch
@@ -13,10 +12,7 @@ from inspect_frozen_artifacts import LAYERS, inspect, require, find_source_root
 from calibration import sha256
 from frozen_output_safety import preflight, protected_paths, publish_bytes
 
-MODEL_DIR = Path(__file__).resolve().parents[1] / "fpga" / "model"
-if str(MODEL_DIR) not in sys.path:
-    sys.path.insert(0, str(MODEL_DIR))
-from netprog import load_model  # noqa: E402
+from fpga_model.netprog import load_model
 
 
 def convert(artifact_root: Path, *, source_root: Path | None = None) -> dict:

@@ -19,8 +19,12 @@ import math
 import random
 from pathlib import Path
 
-from v3_ref import (ROWS, argmax_first, conv, flatten_hwc, pack_word, pool2x2,
-                    requant_layer, tile_major_words)
+if __package__:
+    from .v3_ref import (ROWS, argmax_first, conv, flatten_hwc, pack_word, pool2x2,
+                         requant_layer, tile_major_words)
+else:
+    from v3_ref import (ROWS, argmax_first, conv, flatten_hwc, pack_word, pool2x2,
+                        requant_layer, tile_major_words)
 
 VECTORS = Path(__file__).resolve().parent.parent / "sim" / "vectors"
 NIMG = 3   # images kept: distinct predicted classes, first found

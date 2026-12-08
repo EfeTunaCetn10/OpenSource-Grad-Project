@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -19,7 +18,7 @@ from frozen_ptq_to_netprog import convert
 from inspect_frozen_artifacts import LAYERS, inspect, require
 from frozen_output_safety import preflight, protected_paths, publish_bytes, remove_success_manifest
 from quantization import quantize_int8
-import netprog  # frozen_ptq_to_netprog adds the existing FPGA model directory
+from fpga_model import netprog
 
 
 NAMES = ("conv1", "conv2", "conv3", "conv4", "conv5", "fc1", "fc2")
@@ -105,16 +104,8 @@ def capture_netprog(packed: dict, quantized_chw: torch.Tensor) -> tuple[list[int
         return result
 
     hwc = quantized_chw.permute(1, 2, 0).tolist()
-    # ML and FPGA both have a requant_ref.py; bind the FPGA reference by file.
-    ref_path = Path(netprog.__file__).with_name("requant_ref.py")
-    spec = importlib.util.spec_from_file_location("stage2_fpga_requant_ref", ref_path)
-    require(spec is not None and spec.loader is not None, "FPGA requant reference unavailable")
-    fpga_ref = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(fpga_ref)
-    import v3_ref
     with patch.object(netprog, "requant_layer", capture), patch.object(
-            netprog, "pool2x2", capture_pool), patch.object(
-            v3_ref, "requant_ref", fpga_ref.requant_ref):
+            netprog, "pool2x2", capture_pool):
         logits = netprog.forward(packed, hwc)
     return logits, outputs, pooled
 

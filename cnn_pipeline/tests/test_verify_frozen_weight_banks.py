@@ -6,7 +6,7 @@ import pytest
 import torch
 
 from frozen_ptq_to_netprog import convert
-from netprog import pack_model
+from fpga_model.netprog import pack_model
 from test_inspect_frozen_artifacts import artifacts  # noqa: F401
 from verify_frozen_weight_banks import verify
 

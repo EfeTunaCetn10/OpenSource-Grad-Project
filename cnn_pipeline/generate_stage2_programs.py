@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import hashlib
-import importlib.util
 import json
 import shutil
 import tempfile
@@ -18,10 +17,8 @@ from frozen_ptq_to_netprog import write_model
 from inspect_frozen_artifacts import LAYERS, inspect, require
 from frozen_output_safety import preflight, protected_paths, publish_bytes, remove_success_manifest
 from verify_frozen_weight_banks import BASES, verify
-import netprog
-import v3_ref
-from gen_netprog_vectors import write_tb_meta
-import gen_netprog_vectors
+from fpga_model import netprog, gen_netprog_vectors
+from fpga_model.gen_netprog_vectors import write_tb_meta
 
 NAMES = ("conv1", "conv2", "conv3", "conv4", "conv5", "fc1", "fc2")
 OUT = ((48, 48, 24, 24), (24, 24, 12, 12), (12, 12, 12, 12),
@@ -178,11 +175,6 @@ def _generate_staged(artifact_root, source_root, golden_dir, golden, checked,
     packed = netprog.pack_model(model)
     verify(packed, canonical)
     verify_geometry(packed, q)
-    ref_path = Path(netprog.__file__).with_name("requant_ref.py")
-    spec = importlib.util.spec_from_file_location("stage2_fpga_requant_ref", ref_path)
-    require(spec is not None and spec.loader is not None, "FPGA requant reference unavailable")
-    fpga_ref = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(fpga_ref)
     records = []
     for i, item in enumerate(golden["samples"]):
         sample_path = golden_dir / f"sample_{i}.json"
@@ -198,8 +190,7 @@ def _generate_staged(artifact_root, source_root, golden_dir, golden, checked,
         image, expected_input = input_image(sample["input_chw_int8"])
         expected_output = golden_output(sample["logits"])
         name = f"stage2_real_{i}"
-        with patch.object(v3_ref, "requant_ref", fpga_ref.requant_ref):
-            emitted = netprog.emit_program(model, [image], output_dir, name)
+        emitted = netprog.emit_program(model, [image], output_dir, name)
         require(emitted["logits"] == [sample["logits"]],
                 f"{name}: netprog/golden logits mismatch")
         netprog._write_mem(output_dir / f"{name}_exp.mem", expected_output, 64)
