@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 from fpga_model import accel_regs as R
+from stage2_geometry import validate_packed_geometry
 
 
 ARITY = {"W": 2, "R": 3, "P": 3, "S": 2, "M": 2, "J": 0}
@@ -53,6 +54,7 @@ def _fields(reg: str, word: int, expected: dict[str, int], location: str) -> Non
 
 def verify_program(path: Path, packed: dict) -> dict[str, int]:
     """Require the complete legal seven-layer, single-image execution protocol."""
+    expected_geometry = validate_packed_geometry(packed)
     stream = instructions(Path(path))
     cursor = 0
     passes = swaps = 0
@@ -92,20 +94,21 @@ def verify_program(path: Path, packed: dict) -> dict[str, int]:
     if len(layers) != 7:
         raise ValueError("expected seven layers")
     for index, layer in enumerate(layers):
+        geometry = expected_geometry[index]
         for tile in range(layer["tiles"]):
             label = f"{layer['name']} tile {tile}"
             register(R.LAYER_CFG, "LAYER_CFG", {
-                "C_IN": layer["c_in"], "KH": layer["kh"], "KW": layer["kw"],
-                "STRIDE": 1, "PAD": layer["pad"], "OUT_H": layer["out_h"],
-                "OUT_W": layer["out_w"]}, label)
-            register(R.LAYER_CFG2, "LAYER_CFG2", {"C_PHYS": layer["c_phys"]}, label)
-            register(R.W_BASE, "W_BASE", {"ADDR": layer["w_base"]}, label)
+                "C_IN": geometry["c_in"], "KH": geometry["kh"], "KW": geometry["kw"],
+                "STRIDE": 1, "PAD": geometry["pad"], "OUT_H": geometry["out_h"],
+                "OUT_W": geometry["out_w"]}, label)
+            register(R.LAYER_CFG2, "LAYER_CFG2", {"C_PHYS": geometry["c_phys"]}, label)
+            register(R.W_BASE, "W_BASE", {"ADDR": geometry["w_base"]}, label)
             register(R.TILE_CFG, "TILE_CFG", {
-                "TILE_IDX": tile, "TILE_COUNT": layer["tiles"], "BYPASS": 0,
-                "PARAM_SRC": 0, "LAST_ROWS": layer["last_rows"]}, label)
+                "TILE_IDX": tile, "TILE_COUNT": geometry["tiles"], "BYPASS": 0,
+                "PARAM_SRC": 0, "LAST_ROWS": geometry["last_rows"]}, label)
             register(R.DP_CFG, "DP_CFG", {
-                "SRC_SEL": int(index != 0), "POOL_EN": int(layer["pool"]),
-                "DST_SEL": int(index == len(layers) - 1)}, label)
+                "SRC_SEL": geometry["src_sel"], "POOL_EN": int(geometry["pool"]),
+                "DST_SEL": geometry["dst_sel"]}, label)
             for bank in range(8):
                 channel = tile * 8 + bank
                 register(getattr(R, f"BIAS_Q{bank}"), f"BIAS_Q{bank}",

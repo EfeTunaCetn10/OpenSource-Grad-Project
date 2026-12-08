@@ -314,8 +314,12 @@ def _read_mem(path: Path) -> list[int]:
 
 
 def selftest() -> None:
-    import gen_v3_e2e_vectors as gv3
-    from gen_netprog_vectors import build_v3_model_and_images
+    if __package__:
+        from . import gen_v3_e2e_vectors as gv3
+        from .gen_netprog_vectors import build_v3_model_and_images
+    else:
+        import gen_v3_e2e_vectors as gv3
+        from gen_netprog_vectors import build_v3_model_and_images
 
     sentinel = gv3.VECTORS / "v3e_img0_pred.mem"
     if not sentinel.exists():

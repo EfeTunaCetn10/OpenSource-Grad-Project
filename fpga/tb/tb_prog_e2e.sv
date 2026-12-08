@@ -6,7 +6,11 @@ module prog_replay_env #(
     parameter string PRIMARY = "np_v3",
     parameter string OPTIONAL = "",
     parameter string PASS_TAG = "tb_prog_e2e",
-    parameter string PASS_DETAIL = ""
+    parameter string PASS_DETAIL = "",
+    parameter int EXPECT_PASSES = 0,
+    parameter int EXPECT_SWAPS = 0,
+    parameter int EXPECT_BEATS = 0,
+    parameter int EXPECT_LOGITS = 0
 );
     localparam int MAX_WORDS = 8192;
     localparam int MAX_IMAGES = 32;
@@ -40,7 +44,8 @@ module prog_replay_env #(
 
     logic [15:0] lfsr_s, lfsr_m;
     bit s_pending, m_pending, s_active, m_active, watch_output, leftover_reported;
-    int errors, total_images, total_passes, total_beats;
+    int errors, total_images, total_passes, total_beats, total_swaps;
+    int total_completions, total_logits, total_programs;
     string predictions;
 
     accel_axis dut (
@@ -175,6 +180,8 @@ module prog_replay_env #(
                 @(negedge aclk);
                 if (accepted) begin s_axis_tvalid = 1'b0; accepted = 1'b0; end
                 if (!s_axis_tvalid && lfsr_s[2:0] != 3'b000) begin
+                    if ($isunknown(in_mem[offset + beat]))
+                        fail($sformatf("S offset %0d beat %0d unknown input", offset, beat));
                     s_axis_tvalid = 1'b1;
                     s_axis_tdata = in_mem[offset + beat];
                     s_axis_tkeep = 8'hFF;
@@ -203,6 +210,8 @@ module prog_replay_env #(
                     if (m_axis_tlast !== (beat == nbeats - 1))
                         fail($sformatf("M offset %0d beat %0d TLAST=%0b expected=%0b",
                                        offset, beat, m_axis_tlast, beat == nbeats - 1));
+                    if ($isunknown(m_axis_tdata) || $isunknown(exp_mem[offset + beat]))
+                        fail($sformatf("M offset %0d beat %0d unknown output or expectation", offset, beat));
                     got_mem[offset + beat] = m_axis_tdata;
                     if (m_axis_tdata !== exp_mem[offset + beat])
                         fail($sformatf("M offset %0d beat %0d data=%016h expected=%016h",
@@ -237,10 +246,30 @@ module prog_replay_env #(
     task automatic run_program(input string name);
         string base, line, op;
         integer fd, rc, fields, image_count, class_count;
-        integer i, cidx, pred, best, value, polls;
+        integer i, cidx, pred, best, value, polls, program_commands;
+        integer starting_passes, starting_beats, starting_completions, starting_logits;
+        integer starting_swaps, expected_beats, expected_logits;
+        integer file_check;
         logic [31:0] a, b, c, read_value;
         begin
             base = {"../vectors/", name};
+            starting_passes = total_passes; starting_beats = total_beats;
+            starting_completions = total_completions; starting_logits = total_logits;
+            starting_swaps = total_swaps;
+            program_commands = 0; expected_beats = 0; expected_logits = 0;
+            file_check = $fopen({base, "_in.mem"}, "r");
+            if (file_check == 0) fail({name, " missing input fixture"});
+            else $fclose(file_check);
+            file_check = $fopen({base, "_exp.mem"}, "r");
+            if (file_check == 0) fail({name, " missing expected-output fixture"});
+            else $fclose(file_check);
+            file_check = $fopen({base, "_meta.mem"}, "r");
+            if (file_check == 0) fail({name, " missing metadata fixture"});
+            else $fclose(file_check);
+            for (i = 0; i < MAX_WORDS; i++) begin
+                in_mem[i] = 'x; exp_mem[i] = 'x; got_mem[i] = 'x;
+            end
+            for (i = 0; i < 4*MAX_IMAGES+3; i++) meta_mem[i] = 'x;
             $readmemh({base, "_in.mem"}, in_mem);
             $readmemh({base, "_exp.mem"}, exp_mem);
             $readmemh({base, "_meta.mem"}, meta_mem);
@@ -250,16 +279,34 @@ module prog_replay_env #(
             end else begin
                 image_count = meta_mem[1]; class_count = meta_mem[2];
             end
-            if (image_count < 1 || image_count > MAX_IMAGES || class_count < 1)
+            if (image_count < 1 || image_count > MAX_IMAGES ||
+                class_count < 1 || class_count > MAX_WORDS*8)
                 fail($sformatf("%s invalid metadata images=%0d classes=%0d",
                                name, image_count, class_count));
+            if (image_count > MAX_IMAGES) image_count = 0;
             for (i = 0; i < image_count; i++) begin
                 meta_offset[i] = meta_mem[3 + 4*i];
                 meta_nbeats[i] = meta_mem[4 + 4*i];
                 meta_count[i] = meta_mem[5 + 4*i];
                 meta_pred[i] = meta_mem[6 + 4*i];
-                for (cidx = 0; cidx < meta_nbeats[i]; cidx++)
-                    got_mem[meta_offset[i] + cidx] = 'x;
+                if ($isunknown(meta_mem[3 + 4*i]) || $isunknown(meta_mem[4 + 4*i]) ||
+                    $isunknown(meta_mem[5 + 4*i]) || $isunknown(meta_mem[6 + 4*i]) ||
+                    meta_nbeats[i] <= 0 || meta_count[i] <= 0 ||
+                    meta_count[i] < class_count ||
+                    meta_nbeats[i] != (meta_count[i] + 7) / 8 ||
+                    meta_offset[i] < 0 || meta_offset[i] >= MAX_WORDS ||
+                    meta_nbeats[i] > MAX_WORDS - meta_offset[i] ||
+                    meta_pred[i] < 0 || meta_pred[i] >= meta_count[i])
+                    fail($sformatf("%s image %0d invalid logit metadata", name, i));
+                else begin
+                    for (cidx = 0; cidx < i; cidx++) begin
+                        if (meta_offset[i] < meta_offset[cidx] + meta_nbeats[cidx] &&
+                            meta_offset[cidx] < meta_offset[i] + meta_nbeats[i])
+                            fail($sformatf("%s overlapping logit regions", name));
+                    end
+                    expected_beats += meta_nbeats[i];
+                    expected_logits += meta_count[i];
+                end
             end
 
             fd = $fopen({base, ".prog"}, "r");
@@ -271,12 +318,14 @@ module prog_replay_env #(
                     rc = $fgets(line, fd);
                     fields = $sscanf(line, "%s %h %h %h", op, a, b, c);
                     if (fields > 0 && op.substr(0,0) != "#") begin
+                        program_commands++;
                         case (op)
                             "W": begin
                                 if (fields != 3) fail({name, " malformed W: ", line});
                                 else begin
                                     axi_write(a[11:0], b);
                                     if (a[11:0] == 12'h004 && b[0]) total_passes++;
+                                    if (a[11:0] == 12'h004 && b[3]) total_swaps++;
                                 end
                             end
                             "R": begin
@@ -298,10 +347,16 @@ module prog_replay_env #(
                                     if (polls == POLL_LIMIT)
                                         fail($sformatf("%s P timeout addr=%03h last=%08h mask=%08h expected=%08h",
                                                        name, a[11:0], read_value, b, c));
+                                    else if (a[11:0] == 12'h008 && b[2] && c[2]) begin
+                                        if (read_value[3] !== 1'b0) fail({name, " status error after DONE"});
+                                        total_completions++;
+                                    end
                                 end
                             end
                             "S": begin
-                                if (fields != 3 || b == 0) fail({name, " malformed S: ", line});
+                                if (fields != 3 || b == 0 || a >= MAX_WORDS || b > MAX_WORDS-a ||
+                                    $isunknown(in_mem[a]) || $isunknown(in_mem[a+b-1]))
+                                    fail({name, " malformed or out-of-range S: ", line});
                                 else if (s_pending || s_active) fail({name, " overlapping S transfer"});
                                 else begin
                                     s_pending = 1'b1;
@@ -312,7 +367,9 @@ module prog_replay_env #(
                                 end
                             end
                             "M": begin
-                                if (fields != 3 || b == 0) fail({name, " malformed M: ", line});
+                                if (fields != 3 || b == 0 || a >= MAX_WORDS || b > MAX_WORDS-a ||
+                                    $isunknown(exp_mem[a]) || $isunknown(exp_mem[a+b-1]))
+                                    fail({name, " malformed or out-of-range M: ", line});
                                 else if (m_pending || m_active) fail({name, " overlapping M transfer"});
                                 else begin
                                     m_pending = 1'b1;
@@ -331,16 +388,32 @@ module prog_replay_env #(
                 $fclose(fd);
             end
             join_transfers();
+            if (program_commands == 0) fail({name, " empty program"});
+            if (total_passes == starting_passes || total_beats == starting_beats ||
+                total_completions - starting_completions != total_passes - starting_passes ||
+                total_beats - starting_beats != expected_beats)
+                fail({name, " incomplete compute or output coverage"});
+            if (EXPECT_PASSES != 0 && total_passes - starting_passes != EXPECT_PASSES)
+                fail({name, " Stage 2 compute-pass count mismatch"});
+            if (EXPECT_SWAPS != 0 && total_swaps - starting_swaps != EXPECT_SWAPS)
+                fail({name, " Stage 2 layer-swap count mismatch"});
+            if (EXPECT_BEATS != 0 && total_beats - starting_beats != EXPECT_BEATS)
+                fail({name, " Stage 2 output-beat count mismatch"});
+            if (EXPECT_LOGITS != 0 && expected_logits != EXPECT_LOGITS)
+                fail({name, " Stage 2 logit-count mismatch"});
 
             for (i = 0; i < image_count; i++) begin
-                if (meta_nbeats[i] != (meta_count[i] + 7) / 8) begin
+                if (meta_nbeats[i] != (meta_count[i] + 7) / 8 || meta_count[i] <= 0) begin
                     fail($sformatf("%s image %0d inconsistent logit metadata", name, i));
                 end else begin
                     pred = 0; best = lane8(got_mem[meta_offset[i]], 0);
                     for (cidx = 1; cidx < meta_count[i]; cidx++) begin
                         value = lane8(got_mem[meta_offset[i] + cidx/8], cidx%8);
+                        if ($isunknown(got_mem[meta_offset[i] + cidx/8]))
+                            fail({name, " unknown received logit"});
                         if (value > best) begin best = value; pred = cidx; end
                     end
+                    total_logits += meta_count[i];
                     if (pred != meta_pred[i])
                         fail($sformatf("%s image %0d predicted=%0d expected=%0d",
                                        name, i, pred, meta_pred[i]));
@@ -349,12 +422,16 @@ module prog_replay_env #(
                     total_images++;
                 end
             end
+            if (total_logits - starting_logits != expected_logits)
+                fail({name, " logit comparison coverage mismatch"});
+            total_programs++;
         end
     endtask
 
     initial begin
         integer optional_fd;
         errors = 0; total_images = 0; total_passes = 0; total_beats = 0;
+        total_swaps = 0; total_completions = 0; total_logits = 0; total_programs = 0;
         predictions = "";
         init_ports();
         reset_dut();
@@ -368,9 +445,13 @@ module prog_replay_env #(
             end
         end
         watch_output = 1'b0;
+        if (total_programs == 0 || total_images == 0 || total_passes == 0 ||
+            total_completions != total_passes || total_beats == 0 || total_logits == 0)
+            fail("replay ended without complete numerical coverage");
         if (errors == 0)
-            $display("PASS %s: images=%0d passes=%0d beats compared=%0d predicted classes=%s%s",
-                     PASS_TAG, total_images, total_passes, total_beats, predictions, PASS_DETAIL);
+            $display("PASS %s: images=%0d passes=%0d swaps=%0d completed=%0d beats compared=%0d logits=%0d programs=%0d predicted classes=%s%s",
+                     PASS_TAG, total_images, total_passes, total_swaps, total_completions,
+                     total_beats, total_logits, total_programs, predictions, PASS_DETAIL);
         else
             $display("FAIL %s: errors=%0d", PASS_TAG, errors);
         $finish;
@@ -387,4 +468,34 @@ module tb_prog_e2e;
     // np_lenet is replayed when present; the DUT is reset before that program.
     prog_replay_env #(.PRIMARY("np_v3"), .OPTIONAL("np_lenet"),
                       .PASS_TAG("tb_prog_e2e")) env();
+endmodule
+
+// Explicit one-image frozen acceptance tops.  They are selected by the runner
+// only after the Python fixture/provenance preflight; generic tests stay generic.
+module stage2_replay_0;
+    prog_replay_env #(.PRIMARY("stage2_real_0"), .PASS_TAG("stage2_replay_0"),
+                      .EXPECT_PASSES(27), .EXPECT_SWAPS(6),
+                      .EXPECT_BEATS(2), .EXPECT_LOGITS(10)) env();
+endmodule
+module stage2_replay_1;
+    prog_replay_env #(.PRIMARY("stage2_real_1"), .PASS_TAG("stage2_replay_1"),
+                      .EXPECT_PASSES(27), .EXPECT_SWAPS(6),
+                      .EXPECT_BEATS(2), .EXPECT_LOGITS(10)) env();
+endmodule
+module stage2_replay_2;
+    prog_replay_env #(.PRIMARY("stage2_real_2"), .PASS_TAG("stage2_replay_2"),
+                      .EXPECT_PASSES(27), .EXPECT_SWAPS(6),
+                      .EXPECT_BEATS(2), .EXPECT_LOGITS(10)) env();
+endmodule
+
+// Focused infrastructure regressions; these are intentionally excluded from
+// the default tb_* suite and must print a specific FAIL reason under XSim.
+module replay_negative_empty;
+    prog_replay_env #(.PRIMARY("audit_empty"), .PASS_TAG("replay_negative_empty")) env();
+endmodule
+module replay_negative_metadata;
+    prog_replay_env #(.PRIMARY("audit_bad_meta"), .PASS_TAG("replay_negative_metadata")) env();
+endmodule
+module replay_negative_expected;
+    prog_replay_env #(.PRIMARY("audit_bad_expected"), .PASS_TAG("replay_negative_expected")) env();
 endmodule

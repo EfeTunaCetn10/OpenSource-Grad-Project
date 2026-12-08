@@ -18,6 +18,7 @@ from inspect_frozen_artifacts import LAYERS, inspect, require
 from frozen_output_safety import preflight, protected_paths, publish_bytes, remove_success_manifest
 from verify_frozen_weight_banks import BASES, verify
 from stage2_program_verifier import verify_program
+from stage2_geometry import validate_packed_geometry
 from fpga_model import netprog, gen_netprog_vectors
 from fpga_model.gen_netprog_vectors import write_tb_meta
 
@@ -60,6 +61,7 @@ def validated_prediction(logits, prediction, *, label: str) -> int:
 
 
 def verify_geometry(packed: dict, q: dict) -> None:
+    validate_packed_geometry(packed)
     require(len(packed["layers"]) == 7 and packed["weight_end"] == 6086,
             "model geometry/weight envelope mismatch")
     for i, (layer, row) in enumerate(zip(packed["layers"], q["layers"], strict=True)):

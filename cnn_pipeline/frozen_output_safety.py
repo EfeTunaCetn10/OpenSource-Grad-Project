@@ -24,7 +24,10 @@ def protected_paths(artifact_root, checked, source_root, *, extra=()):
 def preflight(outputs, protected):
     destinations = [Path(p) for p in outputs]
     sources = [Path(p) for p in protected]
-    if len({str(p.absolute()) for p in destinations}) != len(destinations):
+    # os.replace publishes into the resolved parent directory.  Resolving the
+    # whole target would confuse a symlinked existing file with its destination.
+    locations = [(p.parent.resolve(), p.name) for p in destinations]
+    if len(set(locations)) != len(destinations):
         raise ValueError('duplicate output destination')
     for out in destinations:
         for src in sources:
