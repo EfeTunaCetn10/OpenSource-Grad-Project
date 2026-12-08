@@ -6,6 +6,8 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import shutil
+import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,6 +16,7 @@ import torch
 from calibration import sha256
 from frozen_ptq_to_netprog import write_model
 from inspect_frozen_artifacts import LAYERS, inspect, require
+from frozen_output_safety import preflight, protected_paths, publish_bytes, remove_success_manifest
 from verify_frozen_weight_banks import BASES, verify
 import netprog
 import v3_ref
@@ -138,7 +141,36 @@ def generate(artifact_root: Path, source_root: Path, golden_dir: Path, output_di
             and golden["checkpoint_sha256"] == checked["checkpoint_sha256"]
             and golden["artifact_hashes"] == checked["artifact_hashes"]
             and len(golden["samples"]) == 3, "Task 4 golden provenance mismatch")
-    output_dir.mkdir(parents=True, exist_ok=True)
+    golden_files = [golden_path] + [golden_dir / f"sample_{i}.json" for i in range(3)]
+    protected = protected_paths(artifact_root, checked, source_root, extra=golden_files)
+    destinations = [output_dir / "frozen_netprog_model.json"]
+    for i in range(3):
+        name = f"stage2_real_{i}"
+        destinations.extend([output_dir / f"{name}.prog", *(output_dir / f"{name}_{suffix}"
+                            for suffix in ("in.mem", "exp.mem", "meta.json", "meta.mem"))])
+    destinations.append(output_dir / "stage2_program_manifest.json")
+    preflight(destinations, protected)
+    protected_before = {str(p.resolve()): sha256(p) for p in protected}
+    output_dir.parent.mkdir(parents=True, exist_ok=True)
+    stage_dir = Path(tempfile.mkdtemp(prefix=".stage2-programs-", dir=output_dir.parent))
+    try:
+        result = _generate_staged(artifact_root, source_root, golden_dir, golden,
+                                  checked, source_before, source_paths, stage_dir)
+        preflight(destinations, protected)
+        require(protected_before == {str(p.resolve()): sha256(p) for p in protected},
+                "protected input changed before publication")
+        # Keep a previous success manifest from certifying a partial refresh.
+        remove_success_manifest(destinations[-1])
+        for destination in destinations:
+            publish_bytes(destination, (stage_dir / destination.name).read_bytes())
+        return result
+    finally:
+        shutil.rmtree(stage_dir)
+
+
+def _generate_staged(artifact_root, source_root, golden_dir, golden, checked,
+                     source_before, source_paths, output_dir):
+    golden_path = golden_dir / "manifest.json"
     model_path = output_dir / "frozen_netprog_model.json"
     model = write_model(artifact_root, model_path, source_root=source_root)
     q = json.loads((artifact_root / "qparams.json").read_text())

@@ -17,6 +17,7 @@ from calibration import sha256
 from data import build_insect_eval_transform
 from frozen_ptq_to_netprog import convert
 from inspect_frozen_artifacts import LAYERS, inspect, require
+from frozen_output_safety import preflight, protected_paths, publish_bytes, remove_success_manifest
 from quantization import quantize_int8
 import netprog  # frozen_ptq_to_netprog adds the existing FPGA model directory
 
@@ -129,6 +130,11 @@ def run(artifact_root: Path, source_root: Path, output_dir: Path) -> dict:
     require(report.get("split") == "val" and report.get("class_names") == checked["classes"],
             "validation split/class mismatch")
     samples = select_samples(report["samples"])
+    sample_paths = [(source_root / sample["path"]).resolve() for sample in samples]
+    protected = protected_paths(artifact_root, checked, source_root, extra=sample_paths)
+    destinations = [output_dir / f"sample_{i}.json" for i in range(3)] + [output_dir / "manifest.json"]
+    preflight(destinations, protected)
+    protected_before = {str(p.resolve()): sha256(p) for p in protected}
     weights = torch.load(artifact_root / "weights_int8.pt", map_location="cpu", weights_only=True)
     prepared = {"activation_scales": q["activation_scales"],
                 "layers": [{**row, "weights": weights[row["name"] + ".weight"]}
@@ -203,21 +209,28 @@ def run(artifact_root: Path, source_root: Path, output_dir: Path) -> dict:
                         "comparison": comparisons})
     require(before == {name: sha256(artifact_root / name) for name in before},
             "frozen source changed")
-    output_dir.mkdir(parents=True, exist_ok=True)
     compact = []
+    payloads = []
     for index, record in enumerate(records):
         payload = {key: value for key, value in record.items()
                    if key in ("path", "label", "class", "image_sha256", "input_sha256",
                               "input_chw_int8", "outputs_chw_int8", "prepool_outputs_chw_int8",
                               "logits", "argmax")}
-        (output_dir / f"sample_{index}.json").write_text(
-            json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n")
+        payloads.append((json.dumps(payload, sort_keys=True, separators=(",", ":")) + "\n").encode())
         compact.append({key: value for key, value in record.items()
                         if key not in ("input_chw_int8", "outputs_chw_int8",
                                        "prepool_outputs_chw_int8")})
     manifest = {"model": checked["model"], "checkpoint_sha256": checked["checkpoint_sha256"],
                 "artifact_hashes": checked["artifact_hashes"], "samples": compact}
-    (output_dir / "manifest.json").write_text(json.dumps(manifest, sort_keys=True, indent=2) + "\n")
+    payloads.append((json.dumps(manifest, sort_keys=True, indent=2) + "\n").encode())
+    preflight(destinations, protected)
+    require(protected_before == {str(p.resolve()): sha256(p) for p in protected},
+            "protected input changed before publication")
+    # An interrupted regeneration must not leave an old success manifest beside
+    # partially replaced samples. The manifest is published last.
+    remove_success_manifest(destinations[-1])
+    for path, payload in zip(destinations, payloads, strict=True):
+        publish_bytes(path, payload)
     return manifest
 
 

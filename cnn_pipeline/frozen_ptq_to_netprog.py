@@ -9,7 +9,9 @@ from pathlib import Path
 
 import torch
 
-from inspect_frozen_artifacts import LAYERS, inspect, require
+from inspect_frozen_artifacts import LAYERS, inspect, require, find_source_root
+from calibration import sha256
+from frozen_output_safety import preflight, protected_paths, publish_bytes
 
 MODEL_DIR = Path(__file__).resolve().parents[1] / "fpga" / "model"
 if str(MODEL_DIR) not in sys.path:
@@ -59,11 +61,17 @@ def write_model(artifact_root: Path, output: Path, *, source_root: Path | None =
             and frozen_dir not in output.resolve().parents,
             "output must be outside frozen source directory")
     model = convert(artifact_root, source_root=source_root)
+    checked = inspect(artifact_root, source_root=source_root)
+    source_root = Path(source_root) if source_root is not None else find_source_root(artifact_root)
+    protected = protected_paths(artifact_root, checked, source_root)
+    preflight([output], protected)
+    before = {str(p.resolve()): sha256(p) for p in protected}
     payload = json.dumps(model, sort_keys=True, separators=(",", ":"),
                          allow_nan=False).encode("utf-8") + b"\n"
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_bytes(payload)
+    publish_bytes(output, payload)
     load_model(output)
+    require(before == {str(p.resolve()): sha256(p) for p in protected},
+            "protected input changed during publication")
     return model
 
 

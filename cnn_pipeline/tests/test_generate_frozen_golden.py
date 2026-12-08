@@ -1,6 +1,9 @@
 """Focused selection, layout and exact signed comparison tests."""
 
 import json
+from PIL import Image
+from calibration import sha256
+from generate_frozen_golden import run as golden_run
 
 import pytest
 import torch
@@ -77,3 +80,30 @@ def test_post_pool_capture_and_exact_comparison(artifacts):
     result = compare_layer("conv1.post_pool", canonical_pool[0].to(torch.int8), changed)
     assert result["mismatches"] == 1
     assert result["first_mismatch"] == [0, 0, 0]
+
+def test_golden_symlink_and_late_invalid_destination(artifacts, tmp_path):
+    root, ptq, q, _, save = artifacts
+    val = root / 'cnn_pipeline/data/insects/val'
+    val.mkdir(parents=True)
+    samples = []
+    for i in range(3):
+        path = val / f'{i}.png'
+        Image.new('RGB', (48, 48)).save(path)
+        samples.append({'path': str(path.relative_to(root)), 'label': 0, 'sha256': sha256(path)})
+    (ptq / 'validation_metrics.json').write_text(json.dumps({
+        'split': 'val', 'class_names': [f'class_{i}' for i in range(10)], 'samples': samples}))
+    save(q)
+    output = tmp_path / 'golden'
+    output.mkdir()
+    source = ptq / 'statistics.json'
+    (output / 'sample_0.json').symlink_to(source)
+    before = sha256(source)
+    with pytest.raises(ValueError, match='aliases protected input'):
+        golden_run(ptq, root, output)
+    assert sha256(source) == before
+    (output / 'sample_0.json').unlink()
+    (output / 'sample_0.json').write_text('existing')
+    (output / 'sample_2.json').symlink_to(source)
+    with pytest.raises(ValueError, match='aliases protected input'):
+        golden_run(ptq, root, output)
+    assert (output / 'sample_0.json').read_text() == 'existing'

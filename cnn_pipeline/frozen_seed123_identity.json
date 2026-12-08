@@ -1,0 +1,51 @@
+{
+  "calibration_manifest_sha256": "a741a55b8bb754c73e8a8b43e11851011a1dda2f3841bb07b3460477e68aef3e",
+  "checkpoint_sha256": "660903e3d514893f7891be493a5ea9df0163eab94a5c7c07fe1ff79ba165a8ee",
+  "class_names": [
+    "bee",
+    "beetle",
+    "beetle_cocci",
+    "bug",
+    "fly",
+    "fly_sarco",
+    "fly_small",
+    "hfly_episyr",
+    "hfly_eupeo",
+    "hfly_sphaero"
+  ],
+  "input_sha256": {
+    "cnn_pipeline/data/insects/split_manifest.json": "fd7fbe0b975f2c792cce5795836fd2708f66b1ff822759616e512dda4ffece7a",
+    "cnn_pipeline/outputs/calibration/seed42_100perclass_20260924/selection_manifest.json": "a741a55b8bb754c73e8a8b43e11851011a1dda2f3841bb07b3460477e68aef3e",
+    "cnn_pipeline/outputs/calibration/seed42_100perclass_20260924/summary.json": "29e21bbb95cb5f89d799ca676be44967cf6f6cbd55d06c689fc259082939ce2a",
+    "cnn_pipeline/outputs/model_v3_48_deep_pool_refine_seed123_cpu_60epochs/insects/best.pt": "660903e3d514893f7891be493a5ea9df0163eab94a5c7c07fe1ff79ba165a8ee"
+  },
+  "model_version": "v3_48_deep_pool_refine",
+  "payload_sha256": {
+    "calibration_selection_manifest.json": "a741a55b8bb754c73e8a8b43e11851011a1dda2f3841bb07b3460477e68aef3e",
+    "qparams.json": "def837fd0400dbc99671fcdbb3437ba8ca3c83c6d2818f0d8d534d977665adc0",
+    "statistics.json": "5c40050b6971731072d5413a505107f7135ed1359d2cf642e61c8c0685799c3f",
+    "validation_metrics.json": "830aae2db952acb16aa8a20e08462ba209043d1e4677620231596c4da45dac61",
+    "weights_int8.pt": "8aac4a0e213af63a54bfc00bbbbdc82bed75100e33e441e943852d43549cd823"
+  },
+  "source_sha256": {
+    "accumulator_safety.py": "710442e5e944d72f7c404aa2bc695d6cc55e01a747e37a18ae23dfc944f42712",
+    "bias_quant_ref.py": "ca24b6e320ada7e3cec5eac9ea1c70551b342d44fa2d7e53fbc7ad6fd3b98f7e",
+    "calibration.py": "fc0e76e2cde2f55805d3345c7e78985aaa66621fb8440098817436618ee07c01",
+    "candidate_requant_params.py": "57406d60d30adbb0be44acc2690614762e8b06d69038240888706366cca7168d",
+    "compare_candidate_validation.py": "4f35a96409f1533fd70ab2ad52b9a3f78804cfb6d1c6204ebe6e10c5c3b6a30d",
+    "data.py": "b603d58853c00915c71690435f77830a9498ee7dbd8fa90c0090c25fc3be832e",
+    "experimental_v3_48_deep_pool_refine_ptq.py": "70c53f14f5c70ac3e299355abb5286de45ef1b67e4ab030a8269042fe56228f3",
+    "experimental_v3_48_deep_ptq.py": "b74f1aeec46cd837c13fd3177451b25793efea105b4b03b26e0fd9521e28a5bb",
+    "experimental_v3_48_ptq.py": "c8e2a32dc035ae4bed1a98ae1a7c64b102a9862d44d713299b18231d10e25aff",
+    "experimental_v3_ptq.py": "e66aabe1a20f6576da705ab6753dc52e9ab92ca7ba803ee7176df4b9f695b3d4",
+    "model_v3.py": "e13beb950502e440e17f1ef69df8f87ca7e73e7ebe1a7514c160a891890a8a61",
+    "model_v3_48.py": "a2767aa477354b23871fcf1e18647fd9905159b08e8eb0590f75627cc72b9447",
+    "model_v3_48_deep.py": "37f64373790bd79b242660dc867862b78f922ab3c9eddbe8c990e9a754b2acee",
+    "model_v3_48_deep_pool.py": "e8e69d1f1538bbf492d65e8b2bee9709b6410f72f0787fe7b78b0d516a74c1d0",
+    "model_v3_48_deep_pool_refine.py": "00e1fd5ba18020bbfea439a7ea88ba0dcd02cf9b93b9d543ffc8e2849ef73a3f",
+    "multiplier_analysis.py": "123cc4e90230ea13af358ec92910f261fc6918e3b879ae84676ad94b4ea60637",
+    "observe_activations.py": "1f17423376f4c6326b8d1cddbc06dac9d994ecad4dabfc64acd093a573247d2a",
+    "quantization.py": "c2981f085f45416500446efaeacfb993b393c922cf40448601c04caafdf7dc75",
+    "requant_ref.py": "7ab869a734a1ea9dd896ec84d3672ae3103934afa53b24d689eeaa18e8b2a327"
+  }
+}

@@ -32,12 +32,15 @@ def artifacts(tmp_path, monkeypatch):
     calibration.parent.mkdir(parents=True)
     calibration.write_bytes(json_bytes({"class_names": names}))
     pre = {"resize": [48, 48], "color": "RGB", "layout": "NCHW",
-           "random_augmentation": False, "mean": mean, "std": std}
+           "random_augmentation": False, "mean": mean, "std": std,
+           "interpolation": "bilinear", "antialias": True,
+           "dtype": "float32", "to_tensor_range": [0, 1]}
     scales = {"input": 0.25}
     rows, weights = [], {}
     previous = "input"
-    for name, shape, relu, pool in inspector.LAYERS:
-        output = name + ".relu" if relu else name
+    keys = ("features.1", "features.4", "features.7", "features.9",
+            "features.12", "classifier.2", "classifier.3")
+    for (name, shape, relu, pool), output in zip(inspector.LAYERS, keys):
         scales[output] = 0.5
         rows.append({"name": name, "kind": "conv" if len(shape) == 4 else "linear",
                      "shape": list(shape), "relu": relu, "pool_after": pool,
@@ -71,6 +74,21 @@ def artifacts(tmp_path, monkeypatch):
             "files": hashes}))
 
     save()
+    # Existing synthetic topology/layout tests intentionally vary qparams and
+    # weights independently. Their local trust anchor tracks those mutations;
+    # dedicated real-artifact tests exercise the immutable production anchor.
+    def synthetic_trust():
+        current = json.loads((ptq / "qparams.json").read_text())
+        manifest = json.loads((ptq / "artifact_manifest.json").read_text())
+        return {"model_version": inspector.MODEL, "checkpoint_sha256": cp_hash,
+                "payload_sha256": manifest["files"],
+                "source_sha256": current["source_sha256"],
+                "input_sha256": {inspector.provenance_key(k): v
+                                 for k, v in current["input_sha256"].items()},
+                "class_names": names,
+                "calibration_manifest_sha256": current["calibration"]["sha256"]}
+    monkeypatch.setattr(inspector, "trusted_identity", synthetic_trust)
+    monkeypatch.setattr(inspector, "validate_semantics", lambda *args: None)
     return root, ptq, q, weights, save
 
 
@@ -135,5 +153,5 @@ def test_relocated_absolute_input_provenance(artifacts):
     assert inspector.inspect(ptq, source_root=root)["checkpoint_sha256"] == digest
     altered["input_sha256"] = {relocated: "0" * 64, old_path: digest}
     save(altered)
-    with pytest.raises(ValueError, match="hash mismatch"):
+    with pytest.raises(ValueError, match="input provenance set mismatch"):
         inspector.inspect(ptq, source_root=root)
