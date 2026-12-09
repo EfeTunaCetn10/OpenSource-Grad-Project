@@ -10,7 +10,8 @@ module prog_replay_env #(
     parameter int EXPECT_PASSES = 0,
     parameter int EXPECT_SWAPS = 0,
     parameter int EXPECT_BEATS = 0,
-    parameter int EXPECT_LOGITS = 0
+    parameter int EXPECT_LOGITS = 0,
+    parameter bit CHECK_INTERMEDIATE = 0
 );
     localparam int MAX_WORDS = 8192;
     localparam int MAX_IMAGES = 32;
@@ -47,6 +48,71 @@ module prog_replay_env #(
     int errors, total_images, total_passes, total_beats, total_swaps;
     int total_completions, total_logits, total_programs;
     string predictions;
+    logic [63:0] layer_expected [0:2347];
+    bit layer_seen [0:2347];
+    integer layer_index, layer_words, layer_values, layer_mismatches, layer_max_abs;
+
+    function automatic int layer_base(input int index);
+        case (index)
+            0: return 0;
+            1: return 1152;
+            2: return 1584;
+            3: return 2160;
+            4: return 2304;
+            5: return 2340;
+            default: return 2348;
+        endcase
+    endfunction
+
+    function automatic int layer_word_count(input int index);
+        case (index)
+            0: return 1152;
+            1: return 432;
+            2: return 576;
+            3: return 144;
+            4: return 36;
+            5: return 8;
+            default: return 0;
+        endcase
+    endfunction
+
+    function automatic int layer_value_count(input int index);
+        case (index)
+            0: return 9216;
+            1: return 3456;
+            2: return 4608;
+            3: return 1152;
+            4: return 288;
+            5: return 64;
+            default: return 0;
+        endcase
+    endfunction
+
+    function automatic int layer_plane(input int index);
+        case (index)
+            0: return 576;
+            1, 2: return 144;
+            3: return 36;
+            4: return 9;
+            5: return 1;
+            default: return 0;
+        endcase
+    endfunction
+
+    function automatic int layer_height(input int index);
+        case (index)
+            0: return 24;
+            1, 2: return 12;
+            3: return 6;
+            4: return 3;
+            5: return 1;
+            default: return 0;
+        endcase
+    endfunction
+
+    function automatic int layer_width(input int index);
+        return layer_height(index);
+    endfunction
 
     accel_axis dut (
         .aclk(aclk), .aresetn(aresetn),
@@ -88,6 +154,67 @@ module prog_replay_env #(
             errors++;
         end
     endtask
+
+    // Passive post-layer monitor: sample only accepted activation-buffer writes.
+    // The golden file is produced from canonical CHW tensors by Python preflight.
+    always @(posedge aclk) begin : monitor_layers
+        int address, expected_address, difference;
+        logic signed [7:0] actual_byte, expected_byte;
+        if (CHECK_INTERMEDIATE && aresetn) begin
+            if (dut.u_accel_top.u_act.wr_fire) begin
+                if (layer_index >= 6) fail("intermediate write after FC1");
+                else begin
+                    address = int'(dut.u_accel_top.u_act.wr_ptr);
+                    expected_address = layer_base(layer_index) + address;
+                    if ($isunknown(dut.u_accel_top.u_act.wr_ptr) ||
+                        $isunknown(dut.u_accel_top.u_act.wr_data) ||
+                        $isunknown(dut.u_accel_top.u_act.buf_sel) ||
+                        address < 0 || address >= layer_word_count(layer_index))
+                        fail("unknown or out-of-range intermediate write");
+                    else begin
+                        if (dut.u_accel_top.u_act.buf_sel !== 1'(layer_index % 2) ||
+                            int'(dut.u_accel_top.u_act.wr_tile_q) != address / layer_plane(layer_index) ||
+                            int'(dut.u_accel_top.u_act.wr_h_q) != layer_height(layer_index) ||
+                            int'(dut.u_accel_top.u_act.wr_w_q) != layer_width(layer_index) ||
+                            int'(dut.u_accel_top.u_act.wr_tiles_q) !=
+                                layer_word_count(layer_index) / layer_plane(layer_index))
+                            fail("intermediate bank, tile or geometry mismatch");
+                        if (layer_seen[expected_address]) fail("duplicate intermediate address");
+                        layer_seen[expected_address] = 1'b1;
+                        if ($isunknown(layer_expected[expected_address]))
+                            fail("missing canonical intermediate word");
+                        else for (int lane = 0; lane < 8; lane++) begin
+                            actual_byte = dut.u_accel_top.u_act.wr_data[8*lane +: 8];
+                            expected_byte = layer_expected[expected_address][8*lane +: 8];
+                            difference = int'(actual_byte) - int'(expected_byte);
+                            if (difference < 0) difference = -difference;
+                            if (difference != 0) layer_mismatches++;
+                            if (difference > layer_max_abs) layer_max_abs = difference;
+                            layer_values++;
+                        end
+                        layer_words++;
+                    end
+                end
+            end
+            if (dut.u_accel_top.u_act.swap_ok) begin
+                if (layer_index >= 6) fail("extra intermediate layer swap");
+                else begin
+                    for (int pos = layer_base(layer_index);
+                         pos < layer_base(layer_index) + layer_word_count(layer_index); pos++)
+                        if (!layer_seen[pos]) fail("missing intermediate address before swap");
+                    if (layer_words != layer_word_count(layer_index) ||
+                        layer_values != layer_value_count(layer_index) || layer_mismatches != 0)
+                        fail("intermediate comparison coverage or value mismatch");
+                    $display("LAYER %s: index=%0d compared=%0d mismatches=%0d max_abs=%0d words=%0d",
+                             PASS_TAG, layer_index, layer_values, layer_mismatches,
+                             layer_max_abs, layer_words);
+                    layer_index++;
+                    layer_words = 0; layer_values = 0;
+                    layer_mismatches = 0; layer_max_abs = 0;
+                end
+            end
+        end
+    end
 
     always @(posedge aclk) begin
         if (aresetn && watch_output && m_axis_tvalid && !m_active && !leftover_reported) begin
@@ -435,9 +562,20 @@ module prog_replay_env #(
         errors = 0; total_images = 0; total_passes = 0; total_beats = 0;
         total_swaps = 0; total_completions = 0; total_logits = 0; total_programs = 0;
         predictions = "";
+        layer_index = 0; layer_words = 0; layer_values = 0;
+        layer_mismatches = 0; layer_max_abs = 0;
+        if (CHECK_INTERMEDIATE) begin
+            for (int pos = 0; pos < 2348; pos++) begin
+                layer_seen[pos] = 1'b0;
+                layer_expected[pos] = 'x;
+            end
+            $readmemh({"../vectors/", PRIMARY, "_layers.mem"}, layer_expected);
+        end
         init_ports();
         reset_dut();
         run_program(PRIMARY);
+        if (CHECK_INTERMEDIATE && layer_index != 6)
+            fail("incomplete intermediate layer coverage");
         if (OPTIONAL != "") begin
             optional_fd = $fopen({"../vectors/", OPTIONAL, ".prog"}, "r");
             if (optional_fd != 0) begin
@@ -477,17 +615,17 @@ endmodule
 module stage2_replay_0;
     prog_replay_env #(.PRIMARY("stage2_real_0"), .PASS_TAG("stage2_replay_0"),
                       .EXPECT_PASSES(27), .EXPECT_SWAPS(6),
-                      .EXPECT_BEATS(2), .EXPECT_LOGITS(10)) env();
+                      .EXPECT_BEATS(2), .EXPECT_LOGITS(10), .CHECK_INTERMEDIATE(1)) env();
 endmodule
 module stage2_replay_1;
     prog_replay_env #(.PRIMARY("stage2_real_1"), .PASS_TAG("stage2_replay_1"),
                       .EXPECT_PASSES(27), .EXPECT_SWAPS(6),
-                      .EXPECT_BEATS(2), .EXPECT_LOGITS(10)) env();
+                      .EXPECT_BEATS(2), .EXPECT_LOGITS(10), .CHECK_INTERMEDIATE(1)) env();
 endmodule
 module stage2_replay_2;
     prog_replay_env #(.PRIMARY("stage2_real_2"), .PASS_TAG("stage2_replay_2"),
                       .EXPECT_PASSES(27), .EXPECT_SWAPS(6),
-                      .EXPECT_BEATS(2), .EXPECT_LOGITS(10)) env();
+                      .EXPECT_BEATS(2), .EXPECT_LOGITS(10), .CHECK_INTERMEDIATE(1)) env();
 endmodule
 
 // Focused infrastructure regressions; these are intentionally excluded from

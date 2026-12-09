@@ -53,6 +53,10 @@ PASS_RE = re.compile(r"\bPASS\b")
 REPLAY_RE = re.compile(
     r"^PASS (\S+): images=(\d+) passes=(\d+) swaps=(\d+) completed=(\d+) "
     r"beats compared=(\d+) logits=(\d+) programs=(\d+) predicted classes=", re.M)
+LAYER_RE = re.compile(
+    r"^LAYER (\S+): index=(\d+) compared=(\d+) mismatches=(\d+) max_abs=(\d+) words=(\d+)$", re.M)
+STAGE2_LAYER_VALUES = (9216, 3456, 4608, 1152, 288, 64)
+STAGE2_LAYER_WORDS = (1152, 432, 576, 144, 36, 8)
 FAIL_RE = re.compile(
     r"\bFAIL\b|\bFAILED\b|\bMISMATCH\b"
     r"|Error:|ERROR:"
@@ -198,8 +202,15 @@ def replay_acceptance(top: str, output: str, stage2: bool = False) -> bool:
     if not (images > 0 and programs > 0 and passes > 0 and completed == passes
             and beats >= images and logits >= images):
         return False
-    return not stage2 or (images, passes, swaps, completed, beats, logits, programs) == (
-        1, 27, 6, 27, 2, 10, 1)
+    if not stage2:
+        return True
+    if (images, passes, swaps, completed, beats, logits, programs) != (1, 27, 6, 27, 2, 10, 1):
+        return False
+    layers = [m for m in LAYER_RE.finditer(output) if m.group(1) == top]
+    return len(layers) == 6 and all(
+        tuple(map(int, match.groups()[1:])) == (index, values, 0, 0, words)
+        for index, (match, values, words) in enumerate(zip(
+            layers, STAGE2_LAYER_VALUES, STAGE2_LAYER_WORDS, strict=True)))
 
 
 def preflight_stage2(program_dir: Path, index: int, *, source_root: Path | None = None,
@@ -216,12 +227,15 @@ def preflight_stage2(program_dir: Path, index: int, *, source_root: Path | None 
                                           "model_v3_48_deep_pool_refine_seed123_cpu_60epochs/insects/ptq")
         golden_dir = golden_dir or pipeline / "outputs/stage2/golden"
         files = verifier.validate(program_dir, golden_dir, artifact_root, source_root, index)
+        intermediate = importlib.import_module("stage2_intermediate")
+        layer_fixture = intermediate.fixture_bytes(golden_dir / f"sample_{index}.json")
     finally:
         sys.path.remove(str(pipeline))
     vector_dir = PROJECT / "sim/vectors"
     vector_dir.mkdir(parents=True, exist_ok=True)
     for path in files:
         shutil.copyfile(path, vector_dir / path.name)
+    (vector_dir / f"stage2_real_{index}_layers.mem").write_bytes(layer_fixture)
 
 
 def main() -> int:
