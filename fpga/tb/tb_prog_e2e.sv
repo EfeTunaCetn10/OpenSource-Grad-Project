@@ -213,6 +213,8 @@ module prog_replay_env #(
                     if ($isunknown(m_axis_tdata) || $isunknown(exp_mem[offset + beat]))
                         fail($sformatf("M offset %0d beat %0d unknown output or expectation", offset, beat));
                     got_mem[offset + beat] = m_axis_tdata;
+                    $display("OBSERVED %s M offset=%0d beat=%0d data=%016h expected=%016h",
+                             PASS_TAG, offset, beat, m_axis_tdata, exp_mem[offset + beat]);
                     if (m_axis_tdata !== exp_mem[offset + beat])
                         fail($sformatf("M offset %0d beat %0d data=%016h expected=%016h",
                                        offset, beat, m_axis_tdata, exp_mem[offset + beat]));
