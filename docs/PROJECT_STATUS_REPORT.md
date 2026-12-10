@@ -3,6 +3,10 @@
 Report date: September 25, 2026. Development snapshot: `af03e9c` on
 `feat/int8-ptq`. Main implementation baseline: `8f2767f`.
 
+For the current frozen-model milestone, see the
+[Stage 2 verification report](STAGE2_VERIFICATION_REPORT.md), signed off on
+December 10, 2026. The report below is preserved as a September 2026 snapshot.
+
 ## Abstract
 
 This graduation project targets a resource-conscious INT8 convolutional neural

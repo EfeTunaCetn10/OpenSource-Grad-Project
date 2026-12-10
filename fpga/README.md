@@ -1,5 +1,21 @@
 # 8×8 Output-Stationary Systolic Array RTL
 
+## Stage 2 frozen-model verification — 10 December 2026
+
+**Independent sign-off: PASS**, verified commit
+`c0967807a7f99f8fa6c4447efb812a812b320415`, milestone tag
+`stage2-rtl-verified-20261210`. Vivado/XSim **2025.2** ran three authentic frozen
+INT8 CNN images with bit-exact final logits and accepted post-layer activation
+writes: 56,382 logical values, zero mismatches. The 26/26 active RTL regression
+was executed in Task 6C and independently reviewed in Task 6D; ten legacy tests
+are excluded, not passing. Task 6D independently reran the three real images.
+
+See the [technical verification report and supported commands](../docs/STAGE2_VERIFICATION_REPORT.md).
+The November and October hardware contributions below remain historical evidence;
+their tool versions, timing results and pending-work statements refer to those
+dates. Stage 2 does not establish physical frozen-model PYNQ-Z2 inference,
+board-level timing closure or measured hardware performance.
+
 Bu paket, PYNQ-Z2 / XC7Z020 hedefi için temiz-kaynak yazılmış, 64 PE'li parametrik bir
 SystemVerilog tasarımıdır. Varsayılan sayısal kontrat signed INT8 aktivasyon, signed INT8
 ağırlık ve signed INT32 wrapping accumulator'dır. Requantizer'ın product + rounding
@@ -256,7 +272,7 @@ Son ölçüm (2026-10-07): **PASS** — post-route setup **WNS +0,920 ns**, hold
 **WHS +0,050 ns**, 80 DSP48, 16 RAMB36, 4918 LUT / 4033 FF. DRC temiz.
 `conv1_top` 100 MHz'i gerçekten kapatıyor; bu tahmin değil route edilmiş netlist.
 
-## Bilinen sınırlar
+## Historical limitations — 7 October 2026
 
 - **Hold payı ince.** Post-route setup +0,920 ns rahat, ama hold **+0,050 ns**. 100 MHz'de
   hold tipik olarak sorun değil ve router'ın işi, ama bu sayı block design'a girdikten sonra

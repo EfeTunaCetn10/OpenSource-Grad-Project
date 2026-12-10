@@ -5,13 +5,25 @@ accelerator project. The pipeline covers MNIST validation, capture-day-based
 insect dataset preparation, RGB normalization, FP32 training, candidate INT8
 parameter preparation, full integer forward, validation and canonical test vectors.
 
-See the [authoritative current status](../README.md#current-validated-status) for
-validated metrics, completed work and the dependency on Person B’s RTL/interface.
-No RTL is available and cocotb/RTL equivalence has not been established.
-The training instructions below are retained for reproducibility; continuing the
-current candidate pipeline does not require retraining or recalibration.
+## Stage 2 verified integration — 10 December 2026
 
-## Model and baseline
+The current frozen model is `v3_48_deep_pool_refine` (seed123, epoch57), with
+3×48×48 input, five Conv layers, four pools and two FC layers. Stage 2 received
+independent **PASS** sign-off at `c0967807a7f99f8fa6c4447efb812a812b320415`,
+tagged `stage2-rtl-verified-20261210`: three authentic RTL replays matched the
+canonical integer reference at all seven logical post-layer boundaries.
+
+See the [Stage 2 verification and reproduction guide](../docs/STAGE2_VERIFICATION_REPORT.md)
+for frozen artifact requirements, adapter/banking, golden/program generation,
+mandatory replay and regression commands. [Frozen identity rules](docs/STAGE2_FROZEN_IDENTITY.md)
+remain authoritative for the pinned snapshot. No retraining or recalibration is
+required to reproduce Stage 2. Physical board inference is outside this sign-off.
+
+The LeNet training, candidate metrics and commands below are retained as
+historical reproducibility documentation; they do not describe the frozen Stage 2
+network or its current RTL verification status.
+
+## Historical LeNet model and baseline
 
 The [latest accuracy improvement](docs/accuracy_improvement/README.md) reaches
 55.41% validation accuracy and 51.54% test accuracy with the same architecture.

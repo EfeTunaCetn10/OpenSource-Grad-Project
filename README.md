@@ -1,21 +1,38 @@
 # PYNQ-Z2 CNN Accelerator
 
-## Stage 2 source baseline — 23 November 2026
+## Stage 2 verified ML–RTL integration — 10 December 2026
 
-This branch combines the frozen `v3_48_deep_pool_refine` ML pipeline (seed123,
-epoch57, 3×48×48 input, five Conv and two FC layers) with the November 15
-runtime RTL integration. The model and PTQ configuration remain frozen.
-The RTL includes runtime geometry, activation buffering, register map v5,
-AXI4-Lite weight loading, an AXI4-Stream shell, a program packer, PYNQ driver,
-and PS7 + DMA block design. See [FPGA status](fpga/README.md).
+**Independent engineering sign-off: PASS.** The frozen `v3_48_deep_pool_refine`
+INT8 CNN executes in RTL simulation with bit-exact final and observed post-layer
+outputs for three authentic images: **56,382 values, zero mismatches**.
 
-The existing v3 RTL fixtures are synthetic. Frozen PTQ parameters have not yet
-been adapted to `netprog.py`, and real-model RTL or board inference has not been
-verified. Full-network execution uses host/testbench sequencing of individual
-layer passes.
+Verified commit: `c0967807a7f99f8fa6c4447efb812a812b320415`
 
-The sections below document the earlier seed42 LeNet candidate and are retained
-as historical evidence. They do not describe the frozen Stage 2 model.
+Published milestone tag: `stage2-rtl-verified-20261210`
+
+The model uses 3×48×48 input, five convolutions, four pools and two FC layers:
+48,514 trainable parameters and 5,659,264 mathematical MACs per inference.
+The integration connects trusted frozen PTQ artifacts, a deployment adapter,
+eight physical weight banks, an independent canonical integer reference,
+network programs, mandatory preflight and passive RTL observation. Full-network
+execution uses host/testbench sequencing of individual layer passes.
+
+Python regression passed 816/816 (91 focused tests overlap this suite). The
+supported active RTL suite passed 26/26 in Task 6C and was independently reviewed
+in Task 6D, which also reran all three real-model simulations and negative controls.
+See the [Stage 2 technical verification report](docs/STAGE2_VERIFICATION_REPORT.md)
+for architecture, numerical results, evidence provenance, reproduction commands
+and explicit limitations. Raw data, checkpoint binaries and generated artifacts
+remain external to Git.
+
+Person B's runtime RTL, buffering, register map v5, AXI weight/stream interfaces,
+PYNQ driver and PS7 + DMA block design provide the hardware foundation; see
+[FPGA documentation](fpga/README.md). **Physical PYNQ-Z2 inference is not yet
+verified.** The next milestone is Stage 3 physical deployment and hardware
+validation; no detailed implementation plan is assigned here.
+
+The sections below preserve dated seed42 LeNet and hardware evidence. Their
+model, test counts and pending-work statements describe those historical dates.
 
 ## Historical seed42 LeNet candidate — 2 October 2026
 
@@ -100,13 +117,14 @@ this documentation update did not rerun tests or validation.
 At that date, Person B RTL and interface definitions were still pending. These
 candidate vectors do not establish frozen-model RTL or hardware equivalence.
 
-## RTL / FPGA (Person B) — 15 November 2026
+## Historical RTL / FPGA report (Person B) — 15 November 2026
 
 The current implementation is described in [fpga/README.md](fpga/README.md).
 Person B reports 25/25 XSim regression PASS, PS7 VIP + DMA synthetic-v3 network
 simulation PASS, and post-route 100 MHz timing closure (WNS +0.555 ns). These
-reported results have not been rerun by this source integration. A board run and
-frozen-model RTL accuracy remain unverified.
+are historical hardware results, separate from the Stage 2 sign-off above.
+Frozen-model numerical RTL equivalence is now verified for three images; board
+inference and dataset-wide RTL accuracy remain outside that verification.
 
 ## Guides and repository
 
@@ -118,6 +136,6 @@ frozen-model RTL accuracy remain unverified.
 - [Kontratlar/](Kontratlar/): architecture decisions, interface proposals and roadmap;
   each document's acceptance status matters.
 
-The network has two 5×5 Conv/ReLU/2×2 MaxPool stages and three Linear layers.
+The historical LeNet network has two 5×5 Conv/ReLU/2×2 MaxPool stages and three Linear layers.
 Raw images, checkpoint binaries and generated outputs remain local and excluded
 from Git; documentation and source identities are versioned.

@@ -25,3 +25,8 @@ complete input set using resolved paths and inode identity. Temporary files
 are published by atomic replacement; successful multi-file generations publish
 their manifest last. A crash during publication can leave partial output files,
 but cannot leave a new success manifest for them.
+
+The frozen snapshot subsequently passed the December 10, 2026
+[Stage 2 ML–RTL integration sign-off](../../docs/STAGE2_VERIFICATION_REPORT.md).
+That report records the verified commit/tag, replay evidence, reproduction
+commands and simulation-only scope; it does not change this trust anchor.
