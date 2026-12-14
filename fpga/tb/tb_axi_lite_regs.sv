@@ -563,6 +563,18 @@ module tb_axi_lite_regs;
         axi_read(12'h010, 1, value);
         check(value == 32'h25A5_5A5A, "LAYER_CFG[31] RAZ/WI failed");
 
+        // A 9-bit shadow field can encode at most 511 channels. Writes do not
+        // update the active geometry until CFG_COMMIT, per register map v5.
+        check($bits(cfg_c_in)==9, "c_in field width changed");
+        axi_write(12'h010, (32'd1<<12)|(32'd1<<9)|32'd511, 4'hF, 1'b1, 0, 0);
+        axi_read(12'h010, 0, value);
+        check(value[14:0] == ((32'd1<<12)|(32'd1<<9)|32'd511),
+              "maximum c_in shadow readback");
+        axi_write(12'h010, (32'd1<<12)|(32'd1<<9)|32'd512, 4'hF, 1'b1, 0, 0);
+        axi_read(12'h010, 0, value);
+        check(value[14:0] == ((32'd1<<12)|(32'd1<<9)),
+              "512 must not be silently interpreted as an encodable c_in");
+
         // The counters are direct datapath inputs and counter_clear is the
         // SOFT_RESET contract to their owner.
         axi_read(12'h100, 0, value); check(value == 123, "CYCLE_COUNT read mismatch");

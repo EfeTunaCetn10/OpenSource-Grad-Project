@@ -6,7 +6,10 @@ FC1 this is ADR-018 padded tile-major order; FC2 and FC3 are dense.
 
 from __future__ import annotations
 
-from requant_ref import requant_ref
+if __package__:
+    from .requant_ref import requant_ref
+else:
+    from requant_ref import requant_ref
 
 
 def tile_major_index(c: int, h: int, w: int, height: int = 5,

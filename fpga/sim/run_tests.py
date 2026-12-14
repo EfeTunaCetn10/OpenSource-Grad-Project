@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """XSim regression runner (ADR-009 Katman 1 + Katman 2).
 
-Compiles every source under rtl/ and tb/, then elaborates and runs every
-module whose name starts with `tb_`. A test passes when XSim exits 0, its
+Compiles every source under rtl/ and tb/. By default it runs tests compatible
+with the runtime RTL interface. Historical static-interface POC tests remain
+available via --legacy (or together with current tests via --all). A test passes when XSim exits 0, its
 output contains a PASS line, and it contains no error/failure marker.
 
 Why XSim and not cocotb+Icarus: ADR-009 chose cocotb+Icarus because Vivado
@@ -24,6 +25,7 @@ short list of default install paths.
 from __future__ import annotations
 
 import argparse
+import importlib
 import os
 import re
 import shutil
@@ -36,9 +38,25 @@ RTL_DIR = PROJECT / "rtl"
 TB_DIR = PROJECT / "tb"
 BUILD = PROJECT / "sim" / "build"
 
+# These Person A POC tops instantiate the pre-runtime RTL parameter/port API.
+# Keep their sources and expose them explicitly; they are not current RTL tests.
+LEGACY_TOPS = {
+    "tb_v3_pool_poc", "tb_maxpool2d_directed",
+    "tb_v3_conv1_poc", "tb_v3_conv2_poc", "tb_v3_conv2_reader",
+    "tb_v3_conv3_poc", "tb_v3_fc1_poc", "tb_v3_fc2_poc",
+    "tb_v3_conv3_reader", "tb_v3_padding",
+}
+
 # A test is only green if it says so. Absence of failure is not success:
 # an XSim run that ends early still exits 0.
 PASS_RE = re.compile(r"\bPASS\b")
+REPLAY_RE = re.compile(
+    r"^PASS (\S+): images=(\d+) passes=(\d+) swaps=(\d+) completed=(\d+) "
+    r"beats compared=(\d+) logits=(\d+) programs=(\d+) predicted classes=", re.M)
+LAYER_RE = re.compile(
+    r"^LAYER (\S+): index=(\d+) compared=(\d+) mismatches=(\d+) max_abs=(\d+) words=(\d+)$", re.M)
+STAGE2_LAYER_VALUES = (9216, 3456, 4608, 1152, 288, 64)
+STAGE2_LAYER_WORDS = (1152, 432, 576, 144, 36, 8)
 FAIL_RE = re.compile(
     r"\bFAIL\b|\bFAILED\b|\bMISMATCH\b"
     r"|Error:|ERROR:"
@@ -175,24 +193,91 @@ def run(cmd: list[str], cwd: Path) -> tuple[int, str]:
     return proc.returncode, proc.stdout + proc.stderr
 
 
+def replay_acceptance(top: str, output: str, stage2: bool = False) -> bool:
+    """Require an exact replay completion line with nonzero measured coverage."""
+    matches = [m for m in REPLAY_RE.finditer(output) if m.group(1) == top]
+    if len(matches) != 1:
+        return False
+    images, passes, swaps, completed, beats, logits, programs = map(int, matches[0].groups()[1:])
+    if not (images > 0 and programs > 0 and passes > 0 and completed == passes
+            and beats >= images and logits >= images):
+        return False
+    if not stage2:
+        return True
+    if (images, passes, swaps, completed, beats, logits, programs) != (1, 27, 6, 27, 2, 10, 1):
+        return False
+    layers = [m for m in LAYER_RE.finditer(output) if m.group(1) == top]
+    return len(layers) == 6 and all(
+        tuple(map(int, match.groups()[1:])) == (index, values, 0, 0, words)
+        for index, (match, values, words) in enumerate(zip(
+            layers, STAGE2_LAYER_VALUES, STAGE2_LAYER_WORDS, strict=True)))
+
+
+def preflight_stage2(program_dir: Path, index: int, *, source_root: Path | None = None,
+                     artifact_root: Path | None = None,
+                     golden_dir: Path | None = None) -> None:
+    """Validate frozen identity, success hashes, golden data and program protocol."""
+    repo = PROJECT.parent
+    pipeline = repo / "cnn_pipeline"
+    sys.path.insert(0, str(pipeline))
+    try:
+        verifier = importlib.import_module("verify_stage2_replay")
+        source_root = source_root or repo.with_name("OpenSource-Grad-Project")
+        artifact_root = artifact_root or (source_root / "cnn_pipeline/outputs/"
+                                          "model_v3_48_deep_pool_refine_seed123_cpu_60epochs/insects/ptq")
+        golden_dir = golden_dir or pipeline / "outputs/stage2/golden"
+        files = verifier.validate(program_dir, golden_dir, artifact_root, source_root, index)
+        intermediate = importlib.import_module("stage2_intermediate")
+        layer_fixture = intermediate.fixture_bytes(golden_dir / f"sample_{index}.json")
+    finally:
+        sys.path.remove(str(pipeline))
+    vector_dir = PROJECT / "sim/vectors"
+    vector_dir.mkdir(parents=True, exist_ok=True)
+    for path in files:
+        shutil.copyfile(path, vector_dir / path.name)
+    (vector_dir / f"stage2_real_{index}_layers.mem").write_bytes(layer_fixture)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("tests", nargs="*", help="test tops to run (default: all)")
     ap.add_argument("--list", action="store_true", help="list tests and exit")
+    group = ap.add_mutually_exclusive_group()
+    group.add_argument("--legacy", action="store_true", help="run historical static-interface POC tests")
+    group.add_argument("--all", action="store_true", help="run current and historical tests")
     ap.add_argument("--keep", action="store_true", help="keep build dir")
     ap.add_argument("--verbose", "-v", action="store_true", help="always show output")
+    ap.add_argument("--stage2-program-dir", type=Path,
+                    help="preflight real frozen fixtures and replay exactly one selected image")
+    ap.add_argument("--stage2-image", type=int, default=0, choices=(0, 1, 2))
+    ap.add_argument("--stage2-source-root", type=Path)
+    ap.add_argument("--stage2-artifact-root", type=Path)
+    ap.add_argument("--stage2-golden-dir", type=Path)
     args = ap.parse_args()
+
+    if not args.stage2_program_dir and any((args.stage2_source_root,
+                                            args.stage2_artifact_root,
+                                            args.stage2_golden_dir)):
+        ap.error("Stage 2 source paths require --stage2-program-dir")
 
     ascii_guard()
 
     all_tests = discover_tests()
     if args.list:
         for t in all_tests:
-            print(t)
+            print(f"{t}  {'legacy' if t in LEGACY_TOPS else 'current'}")
         return 0
 
-    selected = args.tests or all_tests
-    unknown = [t for t in selected if t not in all_tests]
+    current = [t for t in all_tests if t not in LEGACY_TOPS]
+    legacy = [t for t in all_tests if t in LEGACY_TOPS]
+    selected = ([f"stage2_replay_{args.stage2_image}"] if args.stage2_program_dir else
+                args.tests or (legacy if args.legacy else all_tests if args.all else current))
+    if args.stage2_program_dir and args.tests:
+        ap.error("--stage2-program-dir selects the one-image Stage 2 replay itself")
+    if not args.tests and not args.legacy and not args.all:
+        print(f"[suite] current: {len(current)} tests; historical legacy: {len(legacy)} excluded (use --legacy or --all)")
+    unknown = [t for t in selected if t not in all_tests and not
+               (args.stage2_program_dir and t == f"stage2_replay_{args.stage2_image}")]
     if unknown:
         print(f"Unknown test(s): {', '.join(unknown)}")
         print(f"Available: {', '.join(all_tests) or '(none)'}")
@@ -203,6 +288,15 @@ def main() -> int:
 
     bin_dir = find_vivado_bin()
     ensure_vectors()
+    if args.stage2_program_dir:
+        try:
+            preflight_stage2(args.stage2_program_dir, args.stage2_image,
+                             source_root=args.stage2_source_root,
+                             artifact_root=args.stage2_artifact_root,
+                             golden_dir=args.stage2_golden_dir)
+        except (OSError, KeyError, TypeError, ValueError, RuntimeError) as exc:
+            print(f"FAIL Stage 2 fixture preflight: {exc}")
+            return 1
     BUILD.mkdir(parents=True, exist_ok=True)
 
     srcs = sources()
@@ -226,7 +320,11 @@ def main() -> int:
             continue
 
         rc, out = run([tool(bin_dir, "xsim"), snap, "-runall"], BUILD)
-        ok = rc == 0 and bool(PASS_RE.search(out)) and not FAIL_RE.search(out)
+        replay = top in {"tb_prog_e2e", "tb_axis_lane", "tb_fc1_order"} or top.startswith("stage2_replay_")
+        ok = (rc == 0 and bool(PASS_RE.search(out)) and not FAIL_RE.search(out)
+              and (not replay or replay_acceptance(top if top != "tb_axis_lane" and
+                  top != "tb_fc1_order" else ("T_AXI_LANE_001" if top == "tb_axis_lane"
+                  else "T_FC1_ORDER_001"), out, top.startswith("stage2_replay_"))))
         results.append((top, ok, out))
 
     print()

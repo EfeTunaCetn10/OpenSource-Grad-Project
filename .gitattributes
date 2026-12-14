@@ -1,0 +1,20 @@
+# Historical frozen source hashes are byte-exact over LF-terminated files.
+cnn_pipeline/accumulator_safety.py text eol=lf
+cnn_pipeline/bias_quant_ref.py text eol=lf
+cnn_pipeline/calibration.py text eol=lf
+cnn_pipeline/candidate_requant_params.py text eol=lf
+cnn_pipeline/compare_candidate_validation.py text eol=lf
+cnn_pipeline/data.py text eol=lf
+cnn_pipeline/experimental_v3_48_deep_pool_refine_ptq.py text eol=lf
+cnn_pipeline/experimental_v3_48_deep_ptq.py text eol=lf
+cnn_pipeline/experimental_v3_48_ptq.py text eol=lf
+cnn_pipeline/experimental_v3_ptq.py text eol=lf
+cnn_pipeline/model_v3.py text eol=lf
+cnn_pipeline/model_v3_48.py text eol=lf
+cnn_pipeline/model_v3_48_deep.py text eol=lf
+cnn_pipeline/model_v3_48_deep_pool.py text eol=lf
+cnn_pipeline/model_v3_48_deep_pool_refine.py text eol=lf
+cnn_pipeline/multiplier_analysis.py text eol=lf
+cnn_pipeline/observe_activations.py text eol=lf
+cnn_pipeline/quantization.py text eol=lf
+cnn_pipeline/requant_ref.py text eol=lf

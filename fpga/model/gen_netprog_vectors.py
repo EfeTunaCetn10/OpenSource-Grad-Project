@@ -6,9 +6,14 @@ import json
 import random
 from pathlib import Path
 
-import gen_v3_e2e_vectors as gv3
-from lenet_ref import lenet_fixture, lenet_forward
-from netprog import emit_program
+if __package__:
+    from . import gen_v3_e2e_vectors as gv3
+    from .lenet_ref import lenet_fixture, lenet_forward
+    from .netprog import emit_program
+else:
+    import gen_v3_e2e_vectors as gv3
+    from lenet_ref import lenet_fixture, lenet_forward
+    from netprog import emit_program
 
 VECTORS = Path(__file__).resolve().parent.parent / "sim" / "vectors"
 

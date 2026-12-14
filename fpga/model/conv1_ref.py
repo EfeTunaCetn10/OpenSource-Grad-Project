@@ -30,9 +30,14 @@ from __future__ import annotations
 
 import random
 
-from engine_ref import engine_ref, wrap32
-from requant_ref import requant_ref, requant_raw_ref
-from window_ref import window_stream
+if __package__:
+    from .engine_ref import engine_ref, wrap32
+    from .requant_ref import requant_ref, requant_raw_ref
+    from .window_ref import window_stream
+else:
+    from engine_ref import engine_ref, wrap32
+    from requant_ref import requant_ref, requant_raw_ref
+    from window_ref import window_stream
 
 ROWS = 8
 COLS = 8

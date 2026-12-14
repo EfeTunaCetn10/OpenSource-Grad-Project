@@ -7,13 +7,22 @@ from __future__ import annotations
 
 import random
 
-from conv1_ref import Conv1Fixture
-from engine_ref import wrap32
-from requant_ref import requant_ref
+if __package__:
+    from .conv1_ref import Conv1Fixture
+    from .engine_ref import wrap32
+    from .requant_ref import requant_ref
+else:
+    from conv1_ref import Conv1Fixture
+    from engine_ref import wrap32
+    from requant_ref import requant_ref
 
 try:
-    from pool_ref import pool2x2
-    from fc_ref import fc_layer
+    if __package__:
+        from .pool_ref import pool2x2
+        from .fc_ref import fc_layer
+    else:
+        from pool_ref import pool2x2
+        from fc_ref import fc_layer
     HAVE_DEPS = True
 except ImportError:
     HAVE_DEPS = False
