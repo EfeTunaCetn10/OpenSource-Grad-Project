@@ -278,6 +278,125 @@ not mean every generator is rerun when vectors already exist. The ten-generator
 
 ## Evidence and engineering boundaries
 
+### Native Windows reproduction boundary
+
+Native Windows supports **read-only frozen artifact inspection, mandatory replay
+preflight and XSim replay**. Frozen golden/program/model **generation is supported
+on Linux or WSL only**: publication uses POSIX directory descriptors,
+`O_DIRECTORY` and directory `fsync` after atomic replacement. The generator now
+fails explicitly on native Windows instead of dropping those safety steps.
+Copy the already verified golden/program files to Windows as bytes; do not
+regenerate or edit their manifests there. Native Windows execution still needs
+Person B's independent acceptance run; Linux path emulation is not that run.
+
+Use a fresh checkout after the `.gitattributes` change. Its 19 frozen source
+files are pinned to LF even with `core.autocrlf=true`; a checkout made before
+that change may retain CRLF bytes. Recommended PowerShell setup:
+
+```powershell
+git -c core.autocrlf=false clone --branch stage2-rtl-verified --single-branch <repository-url> C:\stage2
+if ($LASTEXITCODE -ne 0) { throw 'Stage 2 branch checkout failed' }
+cd C:\stage2
+git config core.autocrlf false
+git check-attr text eol -- cnn_pipeline/quantization.py
+```
+
+The last command must report `text: set` and `eol: lf`. Do not apply a broad
+renormalization or change the trusted SHA values. The **separately supplied ML
+source tree** does not inherit Stage 2's `.gitattributes`: its 19 historical
+source files must also retain their original LF bytes and pass the independent
+SHA inventory below. Put the preserved original ML
+repository, including `best.pt`, the PTQ directory, calibration selection and
+summary JSON files, and `cnn_pipeline/data/insects/split_manifest.json`, at a
+separate path. Put the existing Stage 2 `golden/` and `program/` directories
+under a separate `STAGE2_OUT`; copy them without newline conversion. The
+inspector relocates historical POSIX or Windows absolute provenance paths to
+the complete relative path beneath the supplied trusted source root and still
+checks every pinned SHA-256. A locally existing original absolute path is also
+protected against output overwrite, but never substitutes for the verified
+source-root copy. A missing or changed trusted input remains a hard failure.
+
+The real-artifact tests `test_frozen_remediation_a.py` and
+`test_stage2_replay_preflight.py` historically assumed a sibling ML tree and
+in-repository Stage 2 fixtures. Set their explicit path variables as below;
+all fixture files must be present and no selected test may be skipped. Only
+the five read-only/rejection test functions in `test_frozen_remediation_a.py`
+belong in native Windows acceptance. Its `test_deterministic_regeneration` and
+`test_atomic_publication_cleans_temporary_file_on_failure` require successful
+POSIX publication and remain Linux/WSL tests; do not run the whole file on
+Windows. `test_windows_portability.py` explicitly checks that publication is
+unsupported on native Windows, while the full replay-preflight file checks
+trusted artifacts and negative fixtures. Tests that create
+symlinks require Windows Developer Mode or an elevated process with
+`SeCreateSymbolicLinkPrivilege`; `os.link` also requires a filesystem that
+supports hardlinks. Enable these prerequisites before running the complete
+security regression. See [Python's Windows symlink requirements](https://docs.python.org/3.11/library/os.html#os.symlink).
+
+With Python dependencies from `cnn_pipeline/requirements.txt` and Vivado/XSim
+2025.1 available, run the following **without wrappers, skips or bypasses**:
+
+```powershell
+$ML_SOURCE_ROOT = 'C:\path\to\OpenSource-Grad-Project'
+$PTQ_ARTIFACT_ROOT = Join-Path $ML_SOURCE_ROOT 'cnn_pipeline\outputs\model_v3_48_deep_pool_refine_seed123_cpu_60epochs\insects\ptq'
+$STAGE2_OUT = 'C:\path\to\stage2-output'
+$env:VIVADO_BIN = 'C:\path\to\Vivado\2025.1\bin'
+$env:STAGE2_TEST_SOURCE_ROOT = $ML_SOURCE_ROOT
+$env:STAGE2_TEST_PROGRAM_DIR = Join-Path $STAGE2_OUT 'program'
+$env:STAGE2_TEST_GOLDEN_DIR = Join-Path $STAGE2_OUT 'golden'
+$identity = Get-Content 'C:\stage2\cnn_pipeline\frozen_seed123_identity.json' -Raw | ConvertFrom-Json
+foreach ($item in $identity.source_sha256.PSObject.Properties) {
+  $source = Join-Path $ML_SOURCE_ROOT (Join-Path 'cnn_pipeline' $item.Name)
+  if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "Missing pinned source: $source" }
+  $actual = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+  if ($actual -ne $item.Value) { throw "Pinned source hash mismatch: $source" }
+}
+cd C:\stage2\cnn_pipeline
+python inspect_frozen_artifacts.py --artifact-root $PTQ_ARTIFACT_ROOT --source-root $ML_SOURCE_ROOT
+if ($LASTEXITCODE -ne 0) { throw 'Mandatory frozen inspection failed' }
+python -m pytest -q `
+  tests\test_stage2_replay_preflight.py `
+  tests\test_windows_portability.py `
+  tests\test_frozen_remediation_a.py::test_modified_weight_and_adjacent_manifest_rejected `
+  tests\test_frozen_remediation_a.py::test_invalid_frozen_metadata_rejected `
+  tests\test_frozen_remediation_a.py::test_relocated_payload_directory_valid `
+  tests\test_frozen_remediation_a.py::test_checkpoint_hardlink_and_relocated_alias_rejected `
+  tests\test_frozen_remediation_a.py::test_task5_alias_and_preflight
+if ($LASTEXITCODE -ne 0) { throw 'Mandatory Python preflight/security tests failed' }
+cd C:\stage2\fpga
+foreach ($image in 0, 1, 2) {
+  python sim\run_tests.py --stage2-program-dir (Join-Path $STAGE2_OUT 'program') `
+    --stage2-image $image --stage2-source-root $ML_SOURCE_ROOT `
+    --stage2-artifact-root $PTQ_ARTIFACT_ROOT `
+    --stage2-golden-dir (Join-Path $STAGE2_OUT 'golden') --keep --verbose
+  if ($LASTEXITCODE -ne 0) { throw "Stage 2 image $image replay failed" }
+}
+python sim\run_tests.py --keep --verbose
+if ($LASTEXITCODE -ne 0) { throw 'Active RTL regression failed' }
+```
+
+Record all 19 source SHA matches, four provenance-input SHA matches, three
+authentic replay results, exact expected output words, all 21 post-layer
+observation points with zero numerical mismatches and the 26/26 active RTL
+regression. A pass requires every mandatory preflight to succeed before XSim.
+The original 2025.2 sign-off remains separate from this 2025.1 Windows run.
+
+The command above selects **40 native Windows-scope pytest cases**: seven replay
+preflight cases, 23 path/alias/platform cases and ten real-artifact security
+cases. Both POSIX publication cases remain mandatory within the **Linux/WSL
+artifact-generation** regression. There, run:
+
+```bash
+cd "$REPO_ROOT/cnn_pipeline"
+python -m pytest -q \
+  tests/test_frozen_remediation_a.py::test_deterministic_regeneration \
+  tests/test_frozen_remediation_a.py::test_atomic_publication_cleans_temporary_file_on_failure
+```
+
+This platform split selects supported behavior explicitly; no hash, provenance,
+alias, mandatory preflight or RTL acceptance check is bypassed. The full
+Linux regression and native Windows acceptance results must be reported
+separately.
+
 The retained local `stage2-task6c-evidence` and `stage2-task6d-evidence` bundles
 contain raw logs, commands, summaries, regeneration outputs and independent
 scripts. The 6D bundle includes `final-report-tr.txt`, `summary.json`,

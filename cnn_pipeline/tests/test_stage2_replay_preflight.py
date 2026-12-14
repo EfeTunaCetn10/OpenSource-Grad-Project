@@ -2,6 +2,7 @@
 
 import json
 import hashlib
+import os
 import shutil
 from pathlib import Path
 
@@ -11,8 +12,10 @@ from verify_stage2_replay import validate
 from test_frozen_remediation_a import PTQ, REAL
 
 REPO = Path(__file__).resolve().parents[2]
-PROGRAMS = REPO / "cnn_pipeline/outputs/stage2/program"
-GOLDEN = REPO / "cnn_pipeline/outputs/stage2/golden"
+PROGRAMS = Path(os.environ.get("STAGE2_TEST_PROGRAM_DIR",
+                               str(REPO / "cnn_pipeline/outputs/stage2/program")))
+GOLDEN = Path(os.environ.get("STAGE2_TEST_GOLDEN_DIR",
+                             str(REPO / "cnn_pipeline/outputs/stage2/golden")))
 
 
 def test_authentic_single_image_preflight():

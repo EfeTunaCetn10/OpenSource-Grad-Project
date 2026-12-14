@@ -16,7 +16,9 @@ from generate_stage2_programs import generate
 from test_inspect_frozen_artifacts import artifacts  # noqa: F401
 from test_generate_stage2_programs import synthetic_golden  # noqa: F401
 
-REAL = Path(__file__).resolve().parents[3] / 'OpenSource-Grad-Project'
+REAL = Path(os.environ.get(
+    'STAGE2_TEST_SOURCE_ROOT',
+    str(Path(__file__).resolve().parents[3] / 'OpenSource-Grad-Project')))
 PTQ = REAL / 'cnn_pipeline/outputs/model_v3_48_deep_pool_refine_seed123_cpu_60epochs/insects/ptq'
 
 @pytest.fixture

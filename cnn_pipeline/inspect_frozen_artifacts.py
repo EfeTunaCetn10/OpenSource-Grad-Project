@@ -10,6 +10,7 @@ from pathlib import Path
 import torch
 
 from calibration import load_checkpoint, sha256
+from frozen_provenance import provenance_key, resolve_provenance
 from quantization import POLICY, quantize_int8
 
 
@@ -38,12 +39,6 @@ TRUST_PATH = Path(__file__).with_name("frozen_seed123_identity.json")
 def trusted_identity():
     """Version-controlled audit anchor, independent of the adjacent PTQ manifest."""
     return json.loads(TRUST_PATH.read_text())
-
-
-def provenance_key(name):
-    parts = Path(name).parts
-    require("cnn_pipeline" in parts, "input provenance outside cnn_pipeline")
-    return "/".join(parts[parts.index("cnn_pipeline"):])
 
 
 def require(ok, message):
@@ -107,11 +102,7 @@ def inspect(artifact_root, *, source_root=None, qparams=None, weights=None,
             "input provenance set mismatch")
     require(CHECKPOINT_SHA256 in inputs.values(), "checkpoint missing from input provenance")
     for name, digest in inputs.items():
-        path = Path(name)
-        if path.is_absolute() and not path.exists() and "cnn_pipeline" in path.parts:
-            # Frozen provenance may retain the repository's previous absolute root.
-            path = source_root.joinpath(*path.parts[path.parts.index("cnn_pipeline"):])
-        check_hash(path if path.is_absolute() else source_root / path, digest, "input provenance")
+        check_hash(resolve_provenance(name, source_root), digest, "input provenance")
     sources = q.get("source_sha256")
     require(isinstance(sources, dict) and sources, "missing source provenance")
     require(sources == trust["source_sha256"], "source provenance set mismatch")
