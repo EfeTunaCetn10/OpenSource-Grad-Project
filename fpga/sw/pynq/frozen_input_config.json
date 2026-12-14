@@ -1,0 +1,10 @@
+{
+  "model_version": "v3_48_deep_pool_refine",
+  "image_size": [48, 48],
+  "channels": 3,
+  "mean": [0.4525560220366023, 0.4813439340749695, 0.19916884506781363],
+  "std": [0.22734425304237743, 0.2079375971691783, 0.2056275746970152],
+  "input_scale": 0.0306659120274341,
+  "checkpoint_sha256": "660903e3d514893f7891be493a5ea9df0163eab94a5c7c07fe1ff79ba165a8ee",
+  "qparams_sha256": "def837fd0400dbc99671fcdbb3437ba8ca3c83c6d2818f0d8d534d977665adc0"
+}
