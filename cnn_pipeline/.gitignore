@@ -4,3 +4,11 @@ __pycache__/
 data/
 outputs/
 *.pyc
+
+# Local dataset inventories, media, and scratch exports (keep source tools).
+/data_external/*
+!/data_external/e5/
+/data_external/e5/*
+!/data_external/e5/*.py
+/mnist_full_history.json
+/mnist_full_test_metrics.json

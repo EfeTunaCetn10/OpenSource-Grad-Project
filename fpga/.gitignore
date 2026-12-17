@@ -12,3 +12,11 @@ vivado/*.log
 *.jou
 *.log
 dfx_runtime.txt
+
+# Disposable simulation outputs (keep simulation sources).
+/sim/build_v3_conv3/
+/sim/build_v3_fc/
+/sim/build_v3_fc_final/
+/sim/build_v3_fc_regression/
+__pycache__/
+.pytest_cache/
