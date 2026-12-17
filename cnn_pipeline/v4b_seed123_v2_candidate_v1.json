@@ -1,0 +1,539 @@
+{
+  "schema": "cnn.hardware_research_candidate.v1",
+  "candidate": "V2.V4-B.seed123.S3.e26.INT8.PTQ1",
+  "status": {
+    "role": "preferred hardware research candidate",
+    "classification_accepted": false,
+    "independent_holdout": null,
+    "rtl_verified": false,
+    "physical_signoff": false,
+    "fallback": "v4a_seed123_v1.json"
+  },
+  "roots": {
+    "ml": "cnn_pipeline",
+    "stage2": "stage2 worktree root",
+    "checkpoint_chain": "outputs/v2_final"
+  },
+  "base_commits": {
+    "ml": "5c69c0a34b624582b8ea725df47542242d57068a",
+    "stage2": "a0d76bfddb854877d9c4f4a94ee64dde47fed7d4",
+    "ml_sources_uncommitted": true
+  },
+  "checkpoint_chain": [
+    {
+      "path": "teacher/epoch_30.pt",
+      "sha256": "48c113b4ae2017798532263dfb7b1a19078fe76d7a2a93a78224528c117caa9f"
+    },
+    {
+      "path": "student/V4-B/epoch_55.pt",
+      "sha256": "2728bc438145ba1866fa219f79d39606f01a5c1956f9b9a2a5e0d21faec9d8b5"
+    },
+    {
+      "path": "prune/stage1/epoch_12.pt",
+      "sha256": "e68f499ef5a41d080f4e80efb5233a9670ea88f8eeffbb101f6abde8152b31a0"
+    },
+    {
+      "path": "prune/stage2/epoch_14.pt",
+      "sha256": "fa4f54858fee5f8bdb9ad762ec5153f1e6538da98886cd3fdbee6ef0a4e6f91e"
+    },
+    {
+      "path": "prune/stage3/epoch_26.pt",
+      "sha256": "3a802e4c2b83f4566727c465268b0b2c761c37b50ed80bafe113dbbee4cf8df3"
+    }
+  ],
+  "candidate_checkpoint": "outputs/v2_final/prune/stage3/epoch_26.pt",
+  "int8": "outputs/v2_final/ptq/weights_int8.pt",
+  "qparams": "outputs/v2_final/ptq/qparams.json",
+  "classes": [
+    "bee",
+    "beetle",
+    "beetle_cocci",
+    "bug",
+    "fly",
+    "fly_sarco",
+    "fly_small",
+    "hfly_episyr",
+    "hfly_eupeo",
+    "hfly_sphaero"
+  ],
+  "preprocess": {
+    "decode": "PIL RGB, original domain without EXIF transpose, GBIF train only EXIF transpose",
+    "resize": "torchvision Resize((48,48)), PIL bilinear antialias",
+    "tensor": "float32 RGB CHW /255 then (x-mean)/std",
+    "mean": [
+      0.4527037441730499,
+      0.4814666509628296,
+      0.199641153216362
+    ],
+    "std": [
+      0.22986111044883728,
+      0.21081429719924927,
+      0.20755845308303833
+    ],
+    "input_scale": 0.03036271493265948,
+    "input_layout_hw": "HWC RGB signed INT8",
+    "input_bytes": 6912
+  },
+  "inputs": {
+    "train_original": 7297,
+    "train_auxiliary": 17,
+    "domain": "GBIF natural backgrounds vs artificial flower",
+    "validation": 1774,
+    "calibration": "seed42 100/class original train only",
+    "teacher_cache": "7314 training images only"
+  },
+  "environment": {
+    "torch": "2.11.0+cu128",
+    "torchvision": "0.26.0+cu128",
+    "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+    "verification_python": "3.11.15",
+    "verification_pillow": "12.3.0",
+    "verification_numpy": "2.4.6"
+  },
+  "training": {
+    "teacher_epochs": [
+      5,
+      25
+    ],
+    "student_epochs": 60,
+    "seed": 123,
+    "loss": "0.7 CE + 0.3 T^2 KL(teacher || student)",
+    "temperature": 3,
+    "selection": "max validation macro F1",
+    "prune": [
+      [
+        [
+          24,
+          32,
+          48,
+          48,
+          72,
+          72
+        ],
+        15
+      ],
+      [
+        [
+          16,
+          24,
+          32,
+          32,
+          48,
+          56
+        ],
+        18
+      ],
+      [
+        [
+          8,
+          16,
+          16,
+          24,
+          32,
+          40
+        ],
+        27
+      ]
+    ],
+    "prune_selection": "prefer prior FP32 gates, then macro F1, earliest tie"
+  },
+  "policy": {
+    "status": "candidate PTQ policy; not an accepted ADR decision",
+    "dtype": "signed INT8",
+    "symmetric": true,
+    "zero_point": 0,
+    "qmin": -127,
+    "qmax": 127,
+    "scale": "absmax / 127",
+    "rounding": "round-half-up (ties toward positive infinity)",
+    "activation": "per_tensor",
+    "weight": "per_output_channel",
+    "weight_axis": 0,
+    "arithmetic": "CPU float64 division and rounding; clip before int8 cast",
+    "zero_range_policy": "error; no fallback scale",
+    "adr_requantization": "unchanged; not implemented here"
+  },
+  "arithmetic": "int32 wrap MAC+bias, signed64 product M0 then add 2^(n-1) if n>0, arithmetic shift n, ReLU [0,127] else [-128,127], signed first argmax",
+  "hardware": {
+    "layers": [
+      {
+        "name": "C1",
+        "row": 144,
+        "physical": 3,
+        "K": 27,
+        "words": 2304,
+        "base": 0,
+        "tiles": 1,
+        "last": 0,
+        "key": "0",
+        "shape": [
+          8,
+          3,
+          3,
+          3
+        ],
+        "pool": false,
+        "relu": true,
+        "stored_hw": [
+          48,
+          48
+        ]
+      },
+      {
+        "name": "C2",
+        "row": 384,
+        "physical": 8,
+        "K": 72,
+        "words": 1152,
+        "base": 27,
+        "tiles": 2,
+        "last": 0,
+        "key": "2",
+        "shape": [
+          16,
+          8,
+          3,
+          3
+        ],
+        "pool": true,
+        "relu": true,
+        "stored_hw": [
+          24,
+          24
+        ]
+      },
+      {
+        "name": "C3",
+        "row": 384,
+        "physical": 16,
+        "K": 144,
+        "words": 1152,
+        "base": 171,
+        "tiles": 2,
+        "last": 0,
+        "key": "5",
+        "shape": [
+          16,
+          16,
+          3,
+          3
+        ],
+        "pool": false,
+        "relu": true,
+        "stored_hw": [
+          24,
+          24
+        ]
+      },
+      {
+        "name": "C4",
+        "row": 384,
+        "physical": 16,
+        "K": 144,
+        "words": 432,
+        "base": 459,
+        "tiles": 3,
+        "last": 0,
+        "key": "7",
+        "shape": [
+          24,
+          16,
+          3,
+          3
+        ],
+        "pool": true,
+        "relu": true,
+        "stored_hw": [
+          12,
+          12
+        ]
+      },
+      {
+        "name": "C5",
+        "row": 288,
+        "physical": 24,
+        "K": 216,
+        "words": 144,
+        "base": 891,
+        "tiles": 4,
+        "last": 0,
+        "key": "10",
+        "shape": [
+          32,
+          24,
+          3,
+          3
+        ],
+        "pool": true,
+        "relu": true,
+        "stored_hw": [
+          6,
+          6
+        ]
+      },
+      {
+        "name": "C6",
+        "row": 192,
+        "physical": 32,
+        "K": 288,
+        "words": 45,
+        "base": 1755,
+        "tiles": 5,
+        "last": 0,
+        "key": "13",
+        "shape": [
+          40,
+          32,
+          3,
+          3
+        ],
+        "pool": true,
+        "relu": true,
+        "stored_hw": [
+          3,
+          3
+        ]
+      },
+      {
+        "name": "FC1",
+        "row": 360,
+        "physical": 360,
+        "K": 360,
+        "words": 8,
+        "base": 3195,
+        "tiles": 8,
+        "last": 0,
+        "key": "17",
+        "shape": [
+          64,
+          360
+        ],
+        "pool": false,
+        "relu": true,
+        "stored_hw": [
+          1,
+          1
+        ]
+      },
+      {
+        "name": "FC2",
+        "row": 64,
+        "physical": 64,
+        "K": 64,
+        "words": 2,
+        "base": 6075,
+        "tiles": 2,
+        "last": 2,
+        "key": "19",
+        "shape": [
+          10,
+          64
+        ],
+        "pool": false,
+        "relu": false,
+        "stored_hw": [
+          1,
+          1
+        ]
+      }
+    ],
+    "geometry": {
+      "shapes": [
+        [
+          8,
+          3,
+          3,
+          3
+        ],
+        [
+          16,
+          8,
+          3,
+          3
+        ],
+        [
+          16,
+          16,
+          3,
+          3
+        ],
+        [
+          24,
+          16,
+          3,
+          3
+        ],
+        [
+          32,
+          24,
+          3,
+          3
+        ],
+        [
+          40,
+          32,
+          3,
+          3
+        ],
+        [
+          64,
+          360
+        ],
+        [
+          10,
+          64
+        ]
+      ],
+      "mac": 7903360,
+      "bank": 6203,
+      "trainable": 49586,
+      "folded": 49450
+    },
+    "lanes": 8,
+    "bank_depth": 8192,
+    "activation_depth": 4608,
+    "packed_bytes": 49624,
+    "starts": 27,
+    "swaps": 7,
+    "FC1": "CHW to HWC, column i reads (i%40)*9+i//40",
+    "FC2": "10 valid, 6 padded lanes excluded",
+    "accumulator_min_margin": 2141584159
+  },
+  "validation": {
+    "limits": {
+      "accuracy": 0.82,
+      "macro_recall": 0.75,
+      "macro_f1": 0.76,
+      "minimum_recall": 0.55
+    },
+    "passed": {
+      "accuracy": true,
+      "macro_recall": true,
+      "macro_f1": true,
+      "minimum_recall": false
+    },
+    "support": [
+      188,
+      85,
+      120,
+      49,
+      277,
+      61,
+      229,
+      451,
+      246,
+      68
+    ],
+    "int8": {
+      "accuracy": 0.8325817361894025,
+      "macro_recall": 0.7613712568709101,
+      "macro_f1": 0.7718869518917105,
+      "minimum_recall": 0.47058823529411764,
+      "recall": [
+        0.7819148936170213,
+        0.47058823529411764,
+        0.725,
+        0.6122448979591837,
+        0.8050541516245487,
+        0.6557377049180327,
+        0.8122270742358079,
+        0.9711751662971175,
+        0.926829268292683,
+        0.8529411764705882
+      ]
+    }
+  },
+  "sha256": {
+    "accumulator_safety.py": "710442e5e944d72f7c404aa2bc695d6cc55e01a747e37a18ae23dfc944f42712",
+    "bias_quant_ref.py": "ca24b6e320ada7e3cec5eac9ea1c70551b342d44fa2d7e53fbc7ad6fd3b98f7e",
+    "candidate_requant_params.py": "57406d60d30adbb0be44acc2690614762e8b06d69038240888706366cca7168d",
+    "compare_v2_e1.py": "723f29a6be4369acfc1effc0de84eab762249c1bd0123d1691670eaf82efffb3",
+    "data.py": "b603d58853c00915c71690435f77830a9498ee7dbd8fa90c0090c25fc3be832e",
+    "data_external/e5/5153177122.jpg": "641ac242e9eb2810eba791d82beb58d6f8a3f6aa655cd1d720cefbddf1892821",
+    "data_external/e5/5153464317.jpg": "8b001df306eca5491c167f4c7b90c1a5a6ba820ca37119e0ebb804a23836bdbd",
+    "data_external/e5/5153741729.jpg": "039dd90f56f13245fa42b31f245a07341578c08632d848d07983b9cc6a2d0cd5",
+    "data_external/e5/5153972888.jpg": "7a0436ac4275b8caab0714c6d4112515a2d8568800ce7f65b256b617df5d25ce",
+    "data_external/e5/5154339656.jpg": "3c9be9d1202eb6af2a72be73a7d2750e312fc72d09cbc2a087873cdcdb6afad4",
+    "data_external/e5/5154833961.jpg": "7e4551928c846332175cbed6352fa5951212c80c04ef8ccb6176ce5706b1b461",
+    "data_external/e5/5167733580.jpg": "09d55ecf81bc223058d3480e68ce699ad977f690f62227124fcf4783e7a8fed9",
+    "data_external/e5/5168020661.jpg": "ed3a46302a95c3f74bf4ed8badee2737ff3441d3cb6e70af559329796690448c",
+    "data_external/e5/5187735042.jpg": "892b24967a16b003d44b6dbde409c8031fb3d9f523abc06127c6e59fdebc3729",
+    "data_external/e5/5188176784.jpg": "9a46a702f4c9629f6474e20c6d3fbe79e2f11c2643210a0499eb79e22c4f6f9a",
+    "data_external/e5/5216880398.jpg": "edd187ad9dc15e999dff7d166dd211b6efa62f54a0aa3504b1225f235c683bf9",
+    "data_external/e5/5230368647.jpg": "6226067ff588cd0a38bfad24da4e0791d033db8fd4689d0d4739fe5c447b3c64",
+    "data_external/e5/manifest.json": "bac3d6f20b4edfa5680d9381651dfdb3f54246c4d5637351ca0dba7a491de6c1",
+    "data_external/v4a_v2/gbif/05df506c1881bac33d1078b0ff9a0be62c15d01300a6a0de8b9fe7f5d4d6b000.jpg": "05df506c1881bac33d1078b0ff9a0be62c15d01300a6a0de8b9fe7f5d4d6b000",
+    "data_external/v4a_v2/gbif/a2bca94469e735ae357c38ea673d8b2e2fa64a92034d6d673ab28e0de6741a0c.jpg": "a2bca94469e735ae357c38ea673d8b2e2fa64a92034d6d673ab28e0de6741a0c",
+    "data_external/v4a_v2/gbif/b7c8f44ddc8af9558af4622a2072cc04427240603e04feb4a1855eba391318fd.jpg": "b7c8f44ddc8af9558af4622a2072cc04427240603e04feb4a1855eba391318fd",
+    "data_external/v4a_v2/gbif/cc6d0a488c6096b239b32a4fe51d305d1a5bd29d7a82777ca977733e1448152e.jpg": "cc6d0a488c6096b239b32a4fe51d305d1a5bd29d7a82777ca977733e1448152e",
+    "data_external/v4a_v2/gbif/f29994799cbad9fb15e7c465858b21cb0611dd8e62dba81c04475b905900134c.jpg": "f29994799cbad9fb15e7c465858b21cb0611dd8e62dba81c04475b905900134c",
+    "evaluate_v2_e0.py": "07e69eb0eec7d4704fdd1f2ec1814c5dff3a5748e3e2b0e68ee504e08ebb93af",
+    "evaluate_v2_e2.py": "ce5db0dbc509cc7693f059e38981619f5c0742945f8189788b724dc59d61a1d1",
+    "experimental_v3_48_deep_ptq.py": "b74f1aeec46cd837c13fd3177451b25793efea105b4b03b26e0fd9521e28a5bb",
+    "experimental_v3_ptq.py": "e66aabe1a20f6576da705ab6753dc52e9ab92ca7ba803ee7176df4b9f695b3d4",
+    "final_prune.py": "b46ac6304076671c9db4bf81676b609fa52112e914c891f6cd64947a9d685e08",
+    "final_ptq.py": "697cb0296d423b37ab81a4edf537c93ef6d4ef90170a9ec4d7211233423c9756",
+    "final_results.py": "7a9f15f079f27722a42f6f154bed844847748682ea98135d06fad0308ea33330",
+    "final_v2.py": "78d3ccbad64c94911b7f3e319666dc1ba261a16384f641801e34091e588f7123",
+    "integer_linear_ref.py": "ea45e69baca974adda9a3f7d5ce9c65414679df9635ccb48f05e2474635a6b97",
+    "outputs/calibration/seed42_100perclass_20260924/selection_manifest.json": "a741a55b8bb754c73e8a8b43e11851011a1dda2f3841bb07b3460477e68aef3e",
+    "outputs/v2_final/prune/baseline.json": "2c655aa34b55911878bf8ed241e952f58c0492fc7a656030623e551d3fa7c154",
+    "outputs/v2_final/prune/complete.json": "898a6773e5a7165906e2ca52dc074ff2f6c37ac4b06a37011232620131447a12",
+    "outputs/v2_final/prune/stage1/best.json": "733f68d575f7695969ff7f1e7e1b77906e1a9f6a3010155a84638472b26f0660",
+    "outputs/v2_final/prune/stage1/epoch_12.pt": "e68f499ef5a41d080f4e80efb5233a9670ea88f8eeffbb101f6abde8152b31a0",
+    "outputs/v2_final/prune/stage1/stage.json": "6b76ac2a1cbea9ff082508003bd59f6c3e76ba6cfd547224048702351eba5afc",
+    "outputs/v2_final/prune/stage2/best.json": "14e68a9f3b1f351a65401036045e4af94a01523f4a9262f9f254f61aca54844c",
+    "outputs/v2_final/prune/stage2/epoch_14.pt": "fa4f54858fee5f8bdb9ad762ec5153f1e6538da98886cd3fdbee6ef0a4e6f91e",
+    "outputs/v2_final/prune/stage2/stage.json": "c878c0380b76467350265c2dd8f150c28b4d7883460e289f3ac44c95bdee9c77",
+    "outputs/v2_final/prune/stage3/best.json": "e96cfc4bcc3db6437bb2b5ad03ec1b62c1838e3c86fc14ad2b403df04afe44a7",
+    "outputs/v2_final/prune/stage3/epoch_26.pt": "3a802e4c2b83f4566727c465268b0b2c761c37b50ed80bafe113dbbee4cf8df3",
+    "outputs/v2_final/prune/stage3/stage.json": "7c050b83cec69d0cc5349ac5bc09ffa1795f7f0d23f5ae205fead9509adb0d43",
+    "outputs/v2_final/ptq/calibration.json": "fdc8d7f5f5851baa2c50d9f4e74d77293760f2539eb4a135dfc6885270b0aca1",
+    "outputs/v2_final/ptq/identity.json": "c04b959adc8cc0956cb27d815e0b2eea22aa469d1fc212f257cfeea7fd83f976",
+    "outputs/v2_final/ptq/qparams.json": "3de2e42179b240be2da228f7bbbe7c06d5fe233e2b45885e009cae1ad4bce7a6",
+    "outputs/v2_final/ptq/statistics.json": "a9e54579bb23f3e6e15ccdeb833052b1e2844bf42124a4ab51510ec32b78e028",
+    "outputs/v2_final/ptq/validation.json": "b2b28fdfd33b667b4b3250a8aa2bb4edbe017a21675d9328dda6efcd8625f6c1",
+    "outputs/v2_final/ptq/validation_logits.pt": "f1b18e35b55e26a8d7e9e871e69cd06a45a60509ab188a210456c937374fe2be",
+    "outputs/v2_final/ptq/weights_int8.pt": "9f5243c617405200ce33e9182334019c3ddc259c252c326163940c64c5d5318e",
+    "outputs/v2_final/student/V4-B/config.json": "4d83656ed5563236af89e9053759eee1fe18602a8ee251652b7edd28a29f587a",
+    "outputs/v2_final/student/V4-B/epoch_55.pt": "2728bc438145ba1866fa219f79d39606f01a5c1956f9b9a2a5e0d21faec9d8b5",
+    "outputs/v2_final/student/V4-B/history.json": "52c56baf44d729f089226f80bcfe61049255d47905237be81ec5d7939bd7aa4c",
+    "outputs/v2_final/student/selected.json": "3eddbd4ba046296124d147994a44661e953b3e76fc4b6f2c3dd94bbb3a4091c9",
+    "outputs/v2_final/student/teacher_train.pt": "493546559df378bc19238e775b4aff386a061c35992cb7575411bd9c3abf2fd2",
+    "outputs/v2_final/summary.json": "f7dcd6bfda61bb475a2b5f02f2628320d7a6a14839569297a1f9ed1c42b7a240",
+    "outputs/v2_final/teacher/config.json": "9a211225127ad305b4472daded9989dbf3f4c2d6f7e3c4f9b43df17bca27d92c",
+    "outputs/v2_final/teacher/epoch_30.pt": "48c113b4ae2017798532263dfb7b1a19078fe76d7a2a93a78224528c117caa9f",
+    "outputs/v2_final/teacher/history.json": "e77e3c00915a9035c279c2e9baadc78348a10cf3d6243c743a0b0a09038004dc",
+    "outputs/v2_final/teacher/selected.json": "aef829ee32505564cd84bf1e3ef890712c91cdab0e972fd1b654228a884358c5",
+    "outputs/v2_final/train.json": "a7f71248da29622a401e0e59ef404f030880616e6b6a6138198c6ed80a4bacf0",
+    "outputs/v4_20261216/V4-B/config.json": "4633ba8ac9f761c7b91dd54bca9071385149899f30ef3e039215500f6a8e54a6",
+    "outputs/v4_20261216/train_v2.json": "355a9ca910854ec144f17a8c5009e16c004ce9189a78cbc2a2bb9b517f3fbf73",
+    "outputs/v4_20261216/val_samples.json": "972c75c93c5d37339f60f48a93b64096e9033039360972a1c1debdbdcd7244ea",
+    "outputs/v4a_v2_e0/folds/identity.json": "59db7afa10ba4b49021e7d5f5e8afa9f57c1be9f8ba7c91e037957b3893e2f68",
+    "outputs/v4a_v2_e0/scan.json": "ac94084815b5959dd6779a7c6de09138d7344b1a2909c38fb5ede4c7ae437538",
+    "outputs/v4a_v2_e2/efficientnet_b0_rwightman-7f5810bc.pth": "7f5810bc96def8f7552d5b7e68d53c4786f81167d28291b21c0d90e1fca14934",
+    "prune_v4a.py": "e8554d1a1bf3c52a44c2288fdcc5cea5a5cc07f45690fe2417fae19dbfd9abcf",
+    "ptq_v4a.py": "c7faa415ff36bf5d393dffdb36ddd7954c5db188a6608a452e1b68190a615d4c",
+    "quantization.py": "c2981f085f45416500446efaeacfb993b393c922cf40448601c04caafdf7dc75",
+    "requant_ref.py": "7ab869a734a1ea9dd896ec84d3672ae3103934afa53b24d689eeaa18e8b2a327",
+    "requirements.txt": "d5891fa949b513692473a72fe8b358a96ac2fcf7df9524ad17eb2f11d2abe6e7",
+    "tests/test_final_v2.py": "f7e018191c9a8e75f5f1701e970c5bb40025d37a2c2cda66a4c09e0d4e23061c",
+    "train.py": "f6da6e5a7f5f451b69459b0f88adebd53d4f6e38489a926a5d71c45cafcd32ac",
+    "train_e0_e1.py": "e81ca05dd195abedf215ebb0d30644b45f30a1a38b392937446c85e1a30a59ec",
+    "train_v2_e0.py": "1f4d1ff94d91e6e891e49e205e278dd726faee5ea8ab2497869c03e2a297332e",
+    "train_v2_e1.py": "bdfb17643d786ad801f2a0852a72f4bb4bcb79b740dbe5769715b0c7451b1cfe",
+    "train_v2_e2.py": "e79440ac06fac2d6d7df38c7793eb853a24d967cbc247f4099e9847beb510db3",
+    "train_v2_e3.py": "883e055dfe4d46943e81f426f3cf7b232fc8d3f6cda8247e76cb08312f4a6f84",
+    "train_v4.py": "e7fe09c9a458a3802c5ea06b4ababa4d3e5d9cd5928004ed1b4d6ea5bdb62497",
+    "v2_groups.py": "1dd8683d8bc1342fbfa2ea79c05802b9c5238c5c23094ea3640921c6acdbfc71",
+    "v4a_seed123_v1.json": "80a1ab7af63597e1b7ae034160f1c2be871b3cf5165a36daf01a113f4edeaa7c"
+  },
+  "stage2_sha256": {
+    "cnn_pipeline/frozen_seed123_identity.json": "b87eee376e7b7d7094b4afe827fe91e918bde34d1741c6159c97df0a51e1f457",
+    "cnn_pipeline/fpga_model/__init__.py": "7f9657e35732a11cffe38c3795f88210720a709d3cd8b5a3f5883e478646a707",
+    "fpga/model/netprog.py": "2caaf52446ca2813face725bab30a722cad89466f1e6611c8e7a0126eb6cac6e",
+    "fpga/model/v3_ref.py": "e16ea00730e97470f377d284405ac6cc0b3dfcf25211fd05681eb17a7ed44e1d",
+    "fpga/sw/common/accel_regs.py": "c0ed5aecb43c86a70ade0eefafd2c4c0aea30e77904ed0b34d2002ef5aacb6ea",
+    "fpga/model/regmap.json": "38636ece43a8f86491ff3d6949da7458c01b42c96e9e2a666d5465045c8d6cb1"
+  }
+}

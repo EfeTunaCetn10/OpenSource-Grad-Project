@@ -1,0 +1,373 @@
+{
+  "candidate": "V4-A.seed123.S3.e23.PTQ.v1",
+  "schema": 1,
+  "checkpoints": [
+    "outputs/v4_20261216/V4-A/epoch_45.pt",
+    "outputs/prune_v4a_20261217/stage3/epoch_23.pt"
+  ],
+  "ptq": "outputs/v4a_ptq_v1",
+  "config": {
+    "size": 32,
+    "seed": 123,
+    "device": "cuda",
+    "torch": "2.11.0+cu128",
+    "gpu": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+    "mean": [
+      0.4525560140609741,
+      0.48134392499923706,
+      0.1991688460111618
+    ],
+    "std": [
+      0.22734424471855164,
+      0.2079375982284546,
+      0.20562757551670074
+    ],
+    "classes": [
+      "bee",
+      "beetle",
+      "beetle_cocci",
+      "bug",
+      "fly",
+      "fly_sarco",
+      "fly_small",
+      "hfly_episyr",
+      "hfly_eupeo",
+      "hfly_sphaero"
+    ],
+    "parameters": 229674,
+    "epochs": 60,
+    "batch_size": 128,
+    "loss": "CE",
+    "optimizer": "AdamW",
+    "lr": 0.001,
+    "weight_decay": 0.0001,
+    "scheduler": "cosine",
+    "eta_min": 1e-05,
+    "shuffle_seed": 42,
+    "augmentation_seed": 123,
+    "augmentation": "H flip .5, targeted V flip .5, B/C/S .10/.10/.05",
+    "targeted": [
+      "beetle",
+      "bug",
+      "fly_sarco",
+      "hfly_sphaero"
+    ],
+    "manifest": "355a9ca910854ec144f17a8c5009e16c004ce9189a78cbc2a2bb9b517f3fbf73",
+    "validation": "972c75c93c5d37339f60f48a93b64096e9033039360972a1c1debdbdcd7244ea",
+    "sources": {
+      "train_v4.py": "e7fe09c9a458a3802c5ea06b4ababa4d3e5d9cd5928004ed1b4d6ea5bdb62497",
+      "train_e0_e1.py": "e81ca05dd195abedf215ebb0d30644b45f30a1a38b392937446c85e1a30a59ec",
+      "train.py": "f6da6e5a7f5f451b69459b0f88adebd53d4f6e38489a926a5d71c45cafcd32ac"
+    }
+  },
+  "versions": {
+    "torch": "2.11.0+cu128",
+    "torchvision": "0.26.0+cu128",
+    "pillow": "12.3.0",
+    "python": "3.11.15"
+  },
+  "reproduction": [
+    {
+      "seed": 123,
+      "checkpoint": "15ba5ffa6cd2c12e857e00239190ae7d7f1a10a3b54968e91a0bf80f4a99fc37",
+      "ptq": "359169ce5a224027c0b0efed62ef5d9581f47a269e3f1065975512153622da22",
+      "minimum_recall": 0.611764705882353,
+      "passed": true
+    },
+    {
+      "seed": 42,
+      "checkpoint": "84025ae22a7921e354ff08dd663e9537f75f1b1852e94d210428ffa99ea288ba",
+      "ptq": "41f1f40ba0751b6d5348d4e969e2f423359048f5f8b8c239ae8a92419e7aac3d",
+      "minimum_recall": 0.5294117647058824,
+      "passed": false
+    },
+    {
+      "seed": 456,
+      "checkpoint": "736c411d9ae2493ef3e644c83d39b61f9c79d5a5cbca7e66596ef01a275d628f",
+      "ptq": "0ae94c1cac83a7c0adc544027a027674b274e18b2e0ef68bb9354a679cbea4ce",
+      "minimum_recall": 0.5411764705882353,
+      "passed": false
+    }
+  ],
+  "architecture": {
+    "original": [
+      32,
+      32,
+      64,
+      64,
+      96,
+      96
+    ],
+    "pools_after": [
+      2,
+      4,
+      5,
+      6
+    ],
+    "kernel": 3,
+    "stride": 1,
+    "padding": 1,
+    "batchnorm": "folded for PTQ",
+    "relu": "except FC2",
+    "fc": [
+      160,
+      64,
+      10
+    ],
+    "dropout_train": 0.25,
+    "flatten": "CHW",
+    "geometry": {
+      "shapes": [
+        [
+          16,
+          3,
+          3,
+          3
+        ],
+        [
+          24,
+          16,
+          3,
+          3
+        ],
+        [
+          32,
+          24,
+          3,
+          3
+        ],
+        [
+          32,
+          32,
+          3,
+          3
+        ],
+        [
+          40,
+          32,
+          3,
+          3
+        ],
+        [
+          40,
+          40,
+          3,
+          3
+        ],
+        [
+          64,
+          160
+        ],
+        [
+          10,
+          64
+        ]
+      ],
+      "mac": 9088640,
+      "bank": 7150,
+      "trainable": 57258,
+      "folded": 57074
+    }
+  },
+  "pruning": {
+    "stages": [
+      [
+        [
+          24,
+          32,
+          48,
+          48,
+          72,
+          72
+        ],
+        15
+      ],
+      [
+        [
+          24,
+          24,
+          40,
+          40,
+          56,
+          56
+        ],
+        18
+      ],
+      [
+        [
+          16,
+          24,
+          32,
+          32,
+          40,
+          40
+        ],
+        27
+      ]
+    ],
+    "score": "2 rank(abs gamma) + rank(filter L2) + rank(outgoing L2)",
+    "selection": "FP32 gates, macro F1, earliest",
+    "lr": 0.0003,
+    "eta_min": 1e-05
+  },
+  "preprocessing": "PIL RGB, bilinear 32x32 antialias, ToTensor /255, config mean/std, no augmentation",
+  "calibration": {
+    "count": 1000,
+    "order": "seeded shuffle after class selection; loader shuffle=False",
+    "samples_per_class": 100,
+    "seed": 42,
+    "status": "experimental starting configuration, not an ADR decision",
+    "strategy_by_class": {
+      "bee": "seeded_capture_day_round_robin_without_replacement",
+      "beetle": "seeded_capture_day_round_robin_without_replacement",
+      "beetle_cocci": "seeded_capture_day_round_robin_without_replacement",
+      "bug": "seeded_capture_day_round_robin_without_replacement",
+      "fly": "seeded_capture_day_round_robin_without_replacement",
+      "fly_sarco": "seeded_capture_day_round_robin_without_replacement",
+      "fly_small": "seeded_capture_day_round_robin_without_replacement",
+      "hfly_episyr": "seeded_capture_day_round_robin_without_replacement",
+      "hfly_eupeo": "seeded_capture_day_round_robin_without_replacement",
+      "hfly_sphaero": "seeded_capture_day_round_robin_without_replacement"
+    }
+  },
+  "policy": {
+    "status": "candidate PTQ policy; not an accepted ADR decision",
+    "dtype": "signed INT8",
+    "symmetric": true,
+    "zero_point": 0,
+    "qmin": -127,
+    "qmax": 127,
+    "scale": "absmax / 127",
+    "rounding": "round-half-up (ties toward positive infinity)",
+    "activation": "per_tensor",
+    "weight": "per_output_channel",
+    "weight_axis": 0,
+    "arithmetic": "CPU float64 division and rounding; clip before int8 cast",
+    "zero_range_policy": "error; no fallback scale",
+    "adr_requantization": "unchanged; not implemented here"
+  },
+  "arithmetic": "INT32 wrap MAC and bias; signed64 M0 product + half ulp >> n; ReLU 0..127, FC2 -128..127, first argmax",
+  "validation_replay": "1774 exact FP32 CPU and INT8 logits",
+  "test_targets": {
+    "accuracy": 0.8,
+    "macro_recall": 0.72,
+    "minimum_recall": 0.4
+  },
+  "stage2_readonly": {
+    "cnn_pipeline/fpga_model/__init__.py": "7f9657e35732a11cffe38c3795f88210720a709d3cd8b5a3f5883e478646a707",
+    "fpga/model/netprog.py": "2caaf52446ca2813face725bab30a722cad89466f1e6611c8e7a0126eb6cac6e",
+    "fpga/model/v3_ref.py": "e16ea00730e97470f377d284405ac6cc0b3dfcf25211fd05681eb17a7ed44e1d",
+    "fpga/model/requant_ref.py": "0beb9ae16a558a14cb15b907687dcb83d2f77fb41b997544725d60a1ee599378",
+    "fpga/sw/common/accel_regs.py": "c0ed5aecb43c86a70ade0eefafd2c4c0aea30e77904ed0b34d2002ef5aacb6ea"
+  },
+  "sha256": {
+    "Kontratlar/ADR-003 INT8 Fixed-Point Format\u0131.md": "032cd78d5b93365f2f15edd56d2a8e4d721cc7367ecaf560ddfb128547240f9f",
+    "Kontratlar/ADR-014 Requantizer Port ve Zamanlama S\u00f6zle\u015fmesi.md": "1999d9d77767bc7825907ade103097a2a620035aa3e6fe7b685eff73fcc10142",
+    "Kontratlar/ADR-016 Aktivasyon Tens\u00f6r D\u00fczeni ve Byte Yerle\u015fimi.md": "054dfd1777bcdeeafe2fb51427c1aa30f097aad709990b65052324d7db7186b9",
+    "cnn_pipeline/accumulator_safety.py": "710442e5e944d72f7c404aa2bc695d6cc55e01a747e37a18ae23dfc944f42712",
+    "cnn_pipeline/bias_quant_ref.py": "ca24b6e320ada7e3cec5eac9ea1c70551b342d44fa2d7e53fbc7ad6fd3b98f7e",
+    "cnn_pipeline/calibration.py": "fc0e76e2cde2f55805d3345c7e78985aaa66621fb8440098817436618ee07c01",
+    "cnn_pipeline/candidate_integer_forward.py": "50ef59f56a31285714f8145cbd9b127a309da277b753543d59cc8e19ea7b5d10",
+    "cnn_pipeline/candidate_integer_model.py": "0d704f579585631d49f1f8291a8449907bb1da4a39777bc5f4753dd41539576f",
+    "cnn_pipeline/candidate_requant_params.py": "57406d60d30adbb0be44acc2690614762e8b06d69038240888706366cca7168d",
+    "cnn_pipeline/compare_candidate_validation.py": "4f35a96409f1533fd70ab2ad52b9a3f78804cfb6d1c6204ebe6e10c5c3b6a30d",
+    "cnn_pipeline/data/insects/split_manifest.json": "fd7fbe0b975f2c792cce5795836fd2708f66b1ff822759616e512dda4ffece7a",
+    "cnn_pipeline/data.py": "b603d58853c00915c71690435f77830a9498ee7dbd8fa90c0090c25fc3be832e",
+    "cnn_pipeline/docs/contract_sync/README.md": "2a44ace45a491e654efa9c2c8f0cf12fe77cdc9a766d4b847047516e026dda87",
+    "cnn_pipeline/docs/insect_detect_split_summary.json": "e62f132decba810c11401599564bbb64928bd9c232685e17b4ca1f58cffb96e9",
+    "cnn_pipeline/evaluate_v4a_locked.py": "e4765d975b3dc8cf7264f3ed3d1b52603388ecbf16e1e55541510dba468bf05b",
+    "cnn_pipeline/experimental_v3_48_deep_ptq.py": "b74f1aeec46cd837c13fd3177451b25793efea105b4b03b26e0fd9521e28a5bb",
+    "cnn_pipeline/experimental_v3_48_ptq.py": "c8e2a32dc035ae4bed1a98ae1a7c64b102a9862d44d713299b18231d10e25aff",
+    "cnn_pipeline/experimental_v3_ptq.py": "e66aabe1a20f6576da705ab6753dc52e9ab92ca7ba803ee7176df4b9f695b3d4",
+    "cnn_pipeline/freeze_v4a.py": "212916a88f09dc7f4cb3f35a6da24a53a600da42360b2898cf2f5244dbc643a5",
+    "cnn_pipeline/integer_conv2d_ref.py": "d709578d7595900a2b22d3c98f0e314696488bb8c37194655de058e7defaba35",
+    "cnn_pipeline/integer_layer_ref.py": "40a7fbe4d28970866abff47751d501b041b98198c3b018543dc9b1b38140dbcd",
+    "cnn_pipeline/integer_linear_ref.py": "ea45e69baca974adda9a3f7d5ce9c65414679df9635ccb48f05e2474635a6b97",
+    "cnn_pipeline/integer_tensor_ops_ref.py": "c439b28514c5dbce6de482d970bb239cfa040f4657af99d79cd18aae43084844",
+    "cnn_pipeline/model.py": "7a097e1f02fb562f6b5a073ea683724819a3467a254ea4e1624511feb2cef0cc",
+    "cnn_pipeline/model_v3.py": "e13beb950502e440e17f1ef69df8f87ca7e73e7ebe1a7514c160a891890a8a61",
+    "cnn_pipeline/model_v3_48.py": "a2767aa477354b23871fcf1e18647fd9905159b08e8eb0590f75627cc72b9447",
+    "cnn_pipeline/model_v3_48_deep.py": "37f64373790bd79b242660dc867862b78f922ab3c9eddbe8c990e9a754b2acee",
+    "cnn_pipeline/multiplier_analysis.py": "123cc4e90230ea13af358ec92910f261fc6918e3b879ae84676ad94b4ea60637",
+    "cnn_pipeline/observe_activations.py": "1f17423376f4c6326b8d1cddbc06dac9d994ecad4dabfc64acd093a573247d2a",
+    "cnn_pipeline/outputs/calibration/seed42_100perclass_20260924/selection_manifest.json": "a741a55b8bb754c73e8a8b43e11851011a1dda2f3841bb07b3460477e68aef3e",
+    "cnn_pipeline/outputs/prune_v4a_20261217/baseline.json": "8411eb291e0b6cde703c3b4172e8794ed45d062c3b6e067585affd56a2e89f46",
+    "cnn_pipeline/outputs/prune_v4a_20261217/stage1/best.json": "ae66eb72650e884dc3a22674cf1322ee76bd0e58a54b2a568d773c8c7e762499",
+    "cnn_pipeline/outputs/prune_v4a_20261217/stage1/epoch_12.pt": "4bcbedbb924e0a82ad22323c7c7c3735d5e640bc539deac9f2952aa3969287cf",
+    "cnn_pipeline/outputs/prune_v4a_20261217/stage1/stage.json": "b8ddc40fd9c1012cb82f911b900390f25933dda4612b19e9c131ba16a6de5c0c",
+    "cnn_pipeline/outputs/prune_v4a_20261217/stage2/best.json": "e2d7c057bf5a6b29bb63b6eb4eaccc561e21e816bb449189558a104d5675d97a",
+    "cnn_pipeline/outputs/prune_v4a_20261217/stage2/epoch_10.pt": "097c296c0c66dc46aea0da6ea6d4c53064d1f847832d5cdd1d2ab9ca1d37b593",
+    "cnn_pipeline/outputs/prune_v4a_20261217/stage2/stage.json": "900cf63603161447e698115be356ef267c1fa46eebe8c4553b7b4f686713d50e",
+    "cnn_pipeline/outputs/prune_v4a_20261217/stage3/best.json": "2fc5566907dc8dafe87d712d60edb8495f457bf476d405a03de85d25fa21b70b",
+    "cnn_pipeline/outputs/prune_v4a_20261217/stage3/epoch_23.pt": "15ba5ffa6cd2c12e857e00239190ae7d7f1a10a3b54968e91a0bf80f4a99fc37",
+    "cnn_pipeline/outputs/prune_v4a_20261217/stage3/stage.json": "3098b7e329d6e744b06949174b9168737c2294f382a8f84025315e1b6b61f0f8",
+    "cnn_pipeline/outputs/v4_20261216/V4-A/best.json": "c99a0f7a7fafe2f242c6c960541322e89226b0abebc59719186a1e2ba80c2590",
+    "cnn_pipeline/outputs/v4_20261216/V4-A/config.json": "31939bd49c9480b1b029cf8176f2a349fbbdc4ebe3729d42096752195501087c",
+    "cnn_pipeline/outputs/v4_20261216/V4-A/epoch_45.pt": "85c6854b69ac64460a6b197830e82fc7f982e0b3f6fee7981d6f15259135144d",
+    "cnn_pipeline/outputs/v4_20261216/V4-A/history.json": "8724a224948b1b1e2ec15590a9a53af4134e3205637f1f31761acd56dee531b7",
+    "cnn_pipeline/outputs/v4_20261216/train_v2.json": "355a9ca910854ec144f17a8c5009e16c004ce9189a78cbc2a2bb9b517f3fbf73",
+    "cnn_pipeline/outputs/v4_20261216/val_samples.json": "972c75c93c5d37339f60f48a93b64096e9033039360972a1c1debdbdcd7244ea",
+    "cnn_pipeline/outputs/v4a_ptq_v1/calibration.json": "fdc8d7f5f5851baa2c50d9f4e74d77293760f2539eb4a135dfc6885270b0aca1",
+    "cnn_pipeline/outputs/v4a_ptq_v1/identity.json": "359169ce5a224027c0b0efed62ef5d9581f47a269e3f1065975512153622da22",
+    "cnn_pipeline/outputs/v4a_ptq_v1/qparams.json": "aec21cba1a2b2290a8f0cdfdc00e82121762e7523df523082b6908687545826e",
+    "cnn_pipeline/outputs/v4a_ptq_v1/statistics.json": "20d700538eddf17b92b68943ef17651a62fb4b98d4e48fe460eedc8050a2ec73",
+    "cnn_pipeline/outputs/v4a_ptq_v1/validation.json": "52f7a17af226b68cc93b98c1152c02eb0a1452fbeb42a0abd810e55d10208afa",
+    "cnn_pipeline/outputs/v4a_ptq_v1/validation_logits.pt": "0f8a40cc74387fded16efc5bae66a3c33aaa91caf9c9cdabbdfd8a55195384d4",
+    "cnn_pipeline/outputs/v4a_ptq_v1/weights_int8.pt": "17e02e7061ebbe5b08cd111fd927b8fc68d0791a2c213b80890423eb5b3b342d",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/V4-A/best.json": "e34c26693bf4064b4ec2d82209ecf219fb5a5ed066f2060fd5d47201f6907b22",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/V4-A/config.json": "68b8bb91c2b2c8ed100240b2f8767085b70651518aa2a8e893b799888bac0849",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/V4-A/epoch_57.pt": "8ad3b860223b8bf4cbcafabe38396bef39cf734df9b2b690cf2b79c2bacd337f",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/V4-A/history.json": "5ba14d2e00745a39c4fe6d5cb577e70c04b601c0509eb6b215d2ae6dddeb4196",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/complete.json": "73bf32fb8eb368bccdeb8627344af1a5e930d7019fbfdd8bad9844e844ccb8c4",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/baseline.json": "1740214657da033afeb262a03b78a26156a86f5c2b40353636cb69bef2640e41",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/stage1/best.json": "b6af0c9e89d75db01cc7626fdd23df13391383340df71c38e2e8bdb336e8b4d7",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/stage1/epoch_12.pt": "486e833a1f84e91523c5d7b163df035fe9c51532e88e04586e5973f90726bb0b",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/stage1/stage.json": "3d01d4c5c7acec0fe3cdc7ba6eb1d9451a07d68b3655197db3ed7885e2043307",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/stage2/best.json": "eaab2be0b9709bc0d2720eae62c1f16f50e4e471ba267553d1344b9ec3c67167",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/stage2/epoch_10.pt": "13f85d909d5d14579e0e79155e98f365903077e798556d9a6fead3b22c823ec4",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/stage2/stage.json": "511cf78ab95f4dc29b59c6105ded748735ebbd82c2075a42a64a926b371b2470",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/stage3/best.json": "54acf1f9925b43f9fe05b1c6c153f7d6f2dbabc2518b8cba10c120029feb39e2",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/stage3/epoch_24.pt": "84025ae22a7921e354ff08dd663e9537f75f1b1852e94d210428ffa99ea288ba",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/prune/stage3/stage.json": "b8169a12dd7a0fb00186cfec95ab7dfcd6a3d5df00ff72d3bc71a28be1b95d74",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/ptq_v1/calibration.json": "fdc8d7f5f5851baa2c50d9f4e74d77293760f2539eb4a135dfc6885270b0aca1",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/ptq_v1/identity.json": "41f1f40ba0751b6d5348d4e969e2f423359048f5f8b8c239ae8a92419e7aac3d",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/ptq_v1/qparams.json": "43ffed88cdd35d564f758d7b950863226ad5de431ddf714837bc7d4a3fc5f199",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/ptq_v1/statistics.json": "e25b04cea831ce9ca5e730b26b5e046d218e8ec62576b016fdf5350caea726e9",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/ptq_v1/validation.json": "b6cc5974de667aa837cd57c13ebccc2b9731cb3d0dc6b7a0c48297ad835ad903",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/ptq_v1/validation_logits.pt": "764ab8cae18d985780d3dcec2a461414784a49cc312ca18202dd513b24901b8d",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed42/ptq_v1/weights_int8.pt": "2bc1339dd027218a9a902bbd52f0501d8133e250825ccfeb5d42fac570137e76",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/V4-A/best.json": "3f160e3aaab517dc8f888b348b7e03c1b3552d75bde68964094b06477d501eee",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/V4-A/config.json": "74168c61fb938f23dc18ff836af88ab3a30bae21c54a6a2bf68d02b3f09d143f",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/V4-A/epoch_57.pt": "4cdb914dcd10d788055230ee33866b81331513faa6705e66df074c95e678e2b1",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/V4-A/history.json": "856f64a05013c9ad7cee5af718bf830d25241b349bc8f7c019ae9565de9f46fc",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/complete.json": "bab617640388d4c392d195dab1119ca0e67566a081c06e7b33169dc4ee2d0e2a",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/baseline.json": "ee99aa526725eea0fdffef7198c976d1ebcc9c358f157efe4a36e94f9c331415",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/stage1/best.json": "fcc7fe450caaf381b2c81cbd20714036d6b9b98b156c36e9e10e2905af0cafd2",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/stage1/epoch_14.pt": "6c1288cdc6cb4963fec80d2cd6bf203570d2dec7bf304e1722056deb443f0d16",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/stage1/stage.json": "f3b926b87ae1e914e8676f0c28acd572dc24cd5dc70c15885dcb10bdd0adb368",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/stage2/best.json": "5a592578517153f0c6df3c9ff2e191a25e639005baa4700916eec5a8c94b168f",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/stage2/epoch_18.pt": "1ae82b89d94d808248ad45cdedcaa72ed0fd3f7ebf82d9707dda4853a0b30e9b",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/stage2/stage.json": "d9642562c1b0504047f4695d66c2e464c6fa27202e17acf270c90bcec265c957",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/stage3/best.json": "218c1b9a2f44383588fb6753ca614639a725b95a70412c39632b364bac19b35d",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/stage3/epoch_24.pt": "736c411d9ae2493ef3e644c83d39b61f9c79d5a5cbca7e66596ef01a275d628f",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/prune/stage3/stage.json": "6c4d43c5df2548aded47609928d4ff4257aef7b5689b4324f12de1d028d14943",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/ptq_v1/calibration.json": "fdc8d7f5f5851baa2c50d9f4e74d77293760f2539eb4a135dfc6885270b0aca1",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/ptq_v1/identity.json": "0ae94c1cac83a7c0adc544027a027674b274e18b2e0ef68bb9354a679cbea4ce",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/ptq_v1/qparams.json": "2496dd9e84526b94f8a892cafb0733fb3df0f281ab36e678e6712ced686fbb36",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/ptq_v1/statistics.json": "5bb6a531122dfe67a3211976fc4496176d0ae440cc3c25673ef7b3e4e262ecc5",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/ptq_v1/validation.json": "37e3b53f5ee1df3c6ef98bfe76e4ecbd319a25e595fbd7bdf6b33171c8ab2da5",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/ptq_v1/validation_logits.pt": "72b588c12cd3d4e6c8d7994f1344c758a1fd91180f2f4dbdc1185070dfd4db8c",
+    "cnn_pipeline/outputs/v4a_repro_v1/seed456/ptq_v1/weights_int8.pt": "0b73a10a1e7c5c8cb10c5ee1ed1b3791f8ad25183de87714028d5e7c0fded2fc",
+    "cnn_pipeline/prune_v4a.py": "e8554d1a1bf3c52a44c2288fdcc5cea5a5cc07f45690fe2417fae19dbfd9abcf",
+    "cnn_pipeline/ptq_v4a.py": "c7faa415ff36bf5d393dffdb36ddd7954c5db188a6608a452e1b68190a615d4c",
+    "cnn_pipeline/quantization.py": "c2981f085f45416500446efaeacfb993b393c922cf40448601c04caafdf7dc75",
+    "cnn_pipeline/repro_v1/code/confirm.py": "f7cfd8e5c513c951c23aa8dff1642f3d8ba2bdfe021982758089e3bf365babf0",
+    "cnn_pipeline/repro_v1/code/prune_v4a.py": "0a2346d7e38ecaaf398398a62b4da8c97290564bf8f699063c3f3a5a4804fbbf",
+    "cnn_pipeline/repro_v1/code/ptq_v4a.py": "ed060c2151b0f20101f4198cf9f5739853df79363784ea73f6e67dd14ac073b0",
+    "cnn_pipeline/repro_v1/code/train_v4.py": "8c30558e740451d5c6e781f472b9e2636338570a1bf0c4e000bb3a6bc011fe59",
+    "cnn_pipeline/requant_ref.py": "7ab869a734a1ea9dd896ec84d3672ae3103934afa53b24d689eeaa18e8b2a327",
+    "cnn_pipeline/train.py": "f6da6e5a7f5f451b69459b0f88adebd53d4f6e38489a926a5d71c45cafcd32ac",
+    "cnn_pipeline/train_e0_e1.py": "e81ca05dd195abedf215ebb0d30644b45f30a1a38b392937446c85e1a30a59ec",
+    "cnn_pipeline/train_v4.py": "e7fe09c9a458a3802c5ea06b4ababa4d3e5d9cd5928004ed1b4d6ea5bdb62497"
+  }
+}
