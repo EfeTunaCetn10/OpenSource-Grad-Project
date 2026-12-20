@@ -8,7 +8,7 @@
 // compute_engine's B-top activation edge.  The final tile of a row reports
 // only its real columns in m_active_cols and zeroes all inactive lanes.
 //
-// A gather issues eight line-buffer reads (one pixel per cycle) and captures
+// A gather visits only active columns (one pixel per cycle) and captures
 // each registered result on the following cycle, then presents one 64-bit
 // activation beat.  The extra response cycle is contained entirely here.
 //
@@ -522,7 +522,7 @@ module window_gen #(
                 ST_READ: begin
                     // Capture the preceding cycle's synchronous RAM result.
                     // Metadata advances with every lane, including padding,
-                    // so invalid and inactive positions are explicitly zero.
+                    // so padded positions are explicitly zero.
                     if (gather_capture_pending) begin
                         if (gather_capture_from_lb && lb_rd_valid)
                             gather_reg[gather_capture_lane*DATA_WIDTH +: DATA_WIDTH]
@@ -532,7 +532,11 @@ module window_gen #(
                                 <= '0;
                     end
 
-                    if (gather_issue_lane < 8) begin
+                    // No line-buffer response is pending on an all-pad row.
+                    if (source_row < 0 || source_row >= in_h_coord) begin
+                        gather_reg <= '0;
+                        state <= ST_OUTPUT;
+                    end else if (gather_issue_lane < active_count) begin
                         gather_capture_lane    <= gather_issue_lane[2:0];
                         gather_capture_pending <= 1'b1;
                         gather_capture_from_lb <= lb_rd_en;
@@ -550,6 +554,8 @@ module window_gen #(
 
                 ST_OUTPUT: begin
                     if (m_ready) begin
+                        // A shorter next tile must not inherit inactive lanes.
+                        gather_reg <= '0;
                         if (k_count == last_k_q) begin
                             if (remaining_cols <= 8) begin
                                 if (out_y == last_out_y_q) begin

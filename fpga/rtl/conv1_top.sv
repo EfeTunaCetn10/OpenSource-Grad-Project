@@ -346,6 +346,28 @@ module conv1_top #(
         .mac_fire_flat    (mac_fire_flat_unused)
     );
 
+    // Split the drain column mux from the bias adder and DSP input.
+    // Capture data and sidebands together. A stalled beat cannot be replaced.
+    logic rq_valid, rq_ready, rq_k_last, rq_last;
+    logic [ROWS*ACC_WIDTH-1:0] rq_flat;
+    logic [ROWS-1:0] rq_lane_valid;
+    logic [COL_W-1:0] rq_col;
+    assign acc_ready = !rq_valid || rq_ready;
+    always_ff @(posedge clk) begin
+        if (!rst_n)
+            rq_valid <= 1'b0;
+        else if (acc_ready) begin
+            rq_valid <= acc_valid;
+            if (acc_valid) begin
+                rq_flat <= acc_flat;
+                rq_lane_valid <= acc_lane_valid;
+                rq_col <= acc_col;
+                rq_k_last <= acc_k_last;
+                rq_last <= acc_last;
+            end
+        end
+    end
+
     requant_array #(
         .LANES (ROWS),
         .ACC_W (ACC_WIDTH),
@@ -359,13 +381,13 @@ module conv1_top #(
         .cfg_shift_n    (cfg_shift_n),
         .cfg_relu       (cfg_relu),
         .cfg_bypass     (cfg_bypass),
-        .in_valid       (acc_valid),
-        .in_ready       (acc_ready),
-        .in_acc_flat    (acc_flat),
-        .in_lane_valid  (acc_lane_valid),
-        .in_col         (acc_col),
-        .in_k_last      (acc_k_last),
-        .in_last        (acc_last),
+        .in_valid       (rq_valid),
+        .in_ready       (rq_ready),
+        .in_acc_flat    (rq_flat),
+        .in_lane_valid  (rq_lane_valid),
+        .in_col         (rq_col),
+        .in_k_last      (rq_k_last),
+        .in_last        (rq_last),
         .out_valid      (m_valid),
         .out_ready      (m_ready),
         .out_y_flat     (m_y_flat),
