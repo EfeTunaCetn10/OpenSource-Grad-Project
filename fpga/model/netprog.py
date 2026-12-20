@@ -106,12 +106,23 @@ def load_model(source: str | Path | dict) -> dict:
         if k_len > 1024:
             raise ModelError(f"{name}: K={k_len} exceeds 1024")
         tiles = (c_out + ROWS - 1) // ROWS
-        if tiles > 255:
-            raise ModelError(f"{name}: tile count exceeds 255")
+        if tiles > 16:
+            raise ModelError(f"{name}: tile count exceeds TILE_MAX=16")
         padded = tiles * ROWS
         c_phys = c_in if li == 0 else ROWS * prev_tiles * (h * w if kind == "fc" else 1)
         if c_phys > 0x1FF:
             raise ModelError(f"{name}: c_phys={c_phys} is not representable")
+
+        if (1 if kind == "fc" else w) * c_phys > 512:
+            raise ModelError(f"{name}: input row exceeds ROW_BYTES_MAX=512")
+        if li == 0 and h * w * c % ROWS:
+            raise ModelError(f"{name}: input must use full 8-byte beats")
+        if kind == "fc" and li and h * w > 1 and c % ROWS:
+            # Flatten reads consecutive physical bytes. Inter-pixel
+            # padding cannot be skipped by the single 1x1 window.
+            raise ModelError(f"{name}: FC flatten would include inter-pixel padding")
+        if li and kind == "conv" and (h > 48 or w > 48):
+            raise ModelError(f"{name}: input exceeds the 48x48 window envelope")
 
         weights = layer.get("weights")
         if not isinstance(weights, list) or len(weights) not in (c_out, padded):
@@ -131,8 +142,12 @@ def load_model(source: str | Path | dict) -> dict:
         if end > 8192:
             raise ModelError(f"{name}: weight bank overflow ({end} > 8192 bytes)")
         stored_h, stored_w = ((out_h // 2, out_w // 2) if pool else (out_h, out_w))
+        if pool and (out_h > 48 or out_w > 48):
+            raise ModelError(f"{name}: pre-pool raster exceeds 48x48")
         if pool and (out_h % 2 or out_w % 2):
             raise ModelError(f"{name}: pooling requires even output geometry")
+        if li < len(raw["layers"]) - 1 and (stored_h > 48 or stored_w > 48):
+            raise ModelError(f"{name}: stored plane exceeds 48x48")
         if tiles * stored_h * stored_w > 4608:
             raise ModelError(f"{name}: act_buffer envelope exceeded")
         derived.append({

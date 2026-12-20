@@ -2,6 +2,7 @@
 
 import copy
 import json
+import os
 
 import pytest
 import torch
@@ -59,7 +60,12 @@ def test_fc2_order_and_loader_compatibility(artifacts, tmp_path):
         torch.int8).reshape(10, 64)
     save(q, changed)
     output = tmp_path / "model.json"
-    model = write_model(ptq, output, source_root=root)
+    if os.name == "nt":
+        model = convert(ptq, source_root=root)
+        # Synthetic fixture only. Production publishing needs directory fsync.
+        output.write_text(json.dumps(model), encoding="utf-8")
+    else:
+        model = write_model(ptq, output, source_root=root)
     assert model["layers"][-1]["weights"] == changed["classifier.3.weight"].tolist()
     loaded = load_model(output)
     assert len(loaded["_layers"]) == 7
@@ -70,9 +76,17 @@ def test_fc2_order_and_loader_compatibility(artifacts, tmp_path):
 def test_determinism_and_invalid_input(artifacts, tmp_path):
     root, ptq, *_ = artifacts
     output = tmp_path / "model.json"
-    write_model(ptq, output, source_root=root)
-    first = output.read_bytes()
-    write_model(ptq, output, source_root=root)
+    if os.name == "nt":
+        model = convert(ptq, source_root=root)
+        assert model == convert(ptq, source_root=root)
+        output.write_text(json.dumps(model), encoding="utf-8")
+        first = output.read_bytes()
+        with pytest.raises(OSError, match="POSIX directory fsync"):
+            write_model(ptq, output, source_root=root)
+    else:
+        write_model(ptq, output, source_root=root)
+        first = output.read_bytes()
+        write_model(ptq, output, source_root=root)
     assert output.read_bytes() == first
     assert json.loads(first)["name"] == "v3_48_deep_pool_refine"
     with pytest.raises(ValueError, match="outside frozen source directory"):

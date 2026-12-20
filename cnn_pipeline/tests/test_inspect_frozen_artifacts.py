@@ -147,7 +147,7 @@ def test_relocated_absolute_input_provenance(artifacts):
     root, ptq, q, _, save = artifacts
     altered = copy.deepcopy(q)
     old_path, digest = next(iter(altered["input_sha256"].items()))
-    relocated = "/obsolete/repository/cnn_pipeline/" + str(Path(old_path).relative_to(root / "cnn_pipeline"))
+    relocated = "/obsolete/repository/cnn_pipeline/" + Path(old_path).relative_to(root / "cnn_pipeline").as_posix()
     altered["input_sha256"] = {relocated: digest}
     save(altered)
     assert inspector.inspect(ptq, source_root=root)["checkpoint_sha256"] == digest

@@ -69,3 +69,13 @@ Frozen program formatı recovery akışını tarif etmediği için bu sürücü 
 - Abort sonrasında gerçek AXI DMA kanal reset/flush davranışı
 - Gerçek AXI4-Lite MMIO latency
 - Kullanılan PYNQ image ile Vivado 2025.1 `.hwh` uyumluluğu
+
+## Audit sürümünde DMA ve hata kurtarma
+
+Sürücü transferden önce programı, 64-bit bellek sözcüklerini ve classify için logit aralıklarını denetler.
+Simple DMA kanalında idle gelene kadar timeout işler. Kanal transferred alanı sağlıyorsa
+gerçek byte sayısı istenenle karşılaştırılır. Hata veya timeout oluşursa bekleyen
+buffer'ın sahibi olan sürücüyü canlı tutun. DMA ile accelerator'ı resetleyip transferin
+durduğunu doğruladıktan sonra sürücüyü yeniden oluşturun. Yarım kalan tile'ın tamamını
+tekrar yazın. ERROR, DONE ve ABORTED durumundan bir clock önce görülebilir.
+Bu davranış mock ile sınandı. Kart üstünde kurtarma testi açık.
