@@ -398,7 +398,7 @@ module tb_k3_prog;
                                         accel_read(a, read_value);
                                         polls++;
                                     end
-                                    if (polls == REG_POLL_LIMIT)
+                                    if ((read_value & b) !== c)
                                         fail($sformatf("P timeout addr=%03h last=%08h mask=%08h expected=%08h",
                                                        a, read_value, b, c));
                                 end
@@ -491,6 +491,7 @@ module tb_k3_prog;
             pl_reset();
             s_pending = 1'b0;
             m_pending = 1'b0;
+            total_beats = 0; // Report only inference beats after bring-up.
             run_program();
         end
 

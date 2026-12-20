@@ -259,6 +259,26 @@ module tb_axis_shell;
         load_weights();
         configure_pass();
 
+        // Short payload without an early TLAST must not go unnoticed.
+        axi_write(12'h004, 32'd1);
+        @(negedge aclk);
+        s_axis_tvalid = 1'b1;
+        s_axis_tdata = frame_mem[0];
+        s_axis_tkeep = 8'h7f;
+        do @(posedge aclk); while (!s_axis_tready);
+        @(negedge aclk);
+        s_axis_tvalid = 1'b0;
+        s_axis_tkeep = 8'hff;
+        repeat (12) @(posedge aclk);
+        axi_read(12'h008, status);
+        axi_read(12'h00C, value);
+        $display("EDGE short beat STATUS=%08h ERROR=%08h", status, value);
+        check(status[5:0] === 6'h2d && value[7:0] === 8'h10,
+              "missing byte must abort with short frame error");
+        axi_write(12'h004, 32'd2);
+        axi_write(12'h008, 32'd4);
+        axi_write(12'h00C, 32'hff);
+
         // IRQ disabled.  A W_DATA write during this pass must neither change
         // memory nor advance W_ADDR; the bit-exact result proves the former.
         axi_write(12'h028, 32'h0000_004A);

@@ -367,7 +367,11 @@ module axi_lite_regs #(
                       (write_addr >= A_PARAM_BASE) &&
                       (write_addr <= A_PARAM_END) &&
                       (write_addr[1:0] == 2'b00) &&
-                      (write_addr[3:2] != 2'b11);
+                      (write_addr[3:2] != 2'b11) &&
+                      // Count a word only when a writable byte is selected.
+                      (|write_strb[1:0] ||
+                       (write_strb[2] && write_word != 2'd2) ||
+                       (write_strb[3] && write_word == 2'd0));
 
         error_w1c_mask = 8'h00;
         if (write_complete && (write_addr == A_ERROR) && write_strb[0])

@@ -155,6 +155,32 @@ module prog_replay_env #(
         end
     endtask
 
+    // Count accepted work separately from software programming and polling.
+    if (CHECK_INTERMEDIATE) begin : perf
+        int ticks = 0, begin_tick, pairs, bubbles, flushes, drains, blocks, clears;
+        always @(posedge aclk) begin
+            ticks++;
+            if (dut.u_accel_top.start) begin
+                begin_tick = ticks;
+                pairs = 0; bubbles = 0; flushes = 0; drains = 0; blocks = 0; clears = 0;
+            end
+            if (dut.u_accel_top.u_conv1.u_engine.pair_ready) pairs++;
+            else if (dut.u_accel_top.u_conv1.u_engine.state == dut.u_accel_top.u_conv1.u_engine.FEED)
+                bubbles++;
+            if (dut.u_accel_top.u_conv1.u_engine.state == dut.u_accel_top.u_conv1.u_engine.FLUSH)
+                flushes++;
+            if (dut.u_accel_top.u_conv1.u_engine.array_clear) clears++;
+            if (dut.u_accel_top.u_conv1.acc_valid) drains++;
+            if (dut.u_accel_top.drain_stall) blocks++;
+            if (dut.u_accel_top.pass_done)
+                $display("PERF start=%0d end=%0d cycles=%0d pairs=%0d bubbles=%0d flush=%0d drains=%0d blocked=%0d clears=%0d",
+                         begin_tick, ticks, ticks-begin_tick, pairs, bubbles,
+                         flushes, drains, blocks, clears);
+            if (m_axis_tvalid && m_axis_tready)
+                $display("OUTPUT data=%016h keep=%02h last=%b", m_axis_tdata, m_axis_tkeep, m_axis_tlast);
+        end
+    end
+
     // Passive post-layer monitor: sample only accepted activation-buffer writes.
     // The golden file is produced from canonical CHW tensors by Python preflight.
     always @(posedge aclk) begin : monitor_layers
@@ -378,6 +404,7 @@ module prog_replay_env #(
         integer i, cidx, pred, best, value, polls, program_commands;
         integer starting_passes, starting_beats, starting_completions, starting_logits;
         integer starting_swaps, expected_beats, expected_logits;
+        integer plane, channel_idx, word_idx;
         integer file_check;
         logic [31:0] a, b, c, read_value;
         begin
@@ -408,11 +435,13 @@ module prog_replay_env #(
             end else begin
                 image_count = meta_mem[1]; class_count = meta_mem[2];
             end
-            if (image_count < 1 || image_count > MAX_IMAGES ||
+            if ($isunknown({meta_mem[1], meta_mem[2]}) ||
+                image_count < 1 || image_count > MAX_IMAGES ||
                 class_count < 1 || class_count > MAX_WORDS*8)
                 fail($sformatf("%s invalid metadata images=%0d classes=%0d",
                                name, image_count, class_count));
-            if (image_count > MAX_IMAGES) image_count = 0;
+            if ($isunknown({meta_mem[1], meta_mem[2]}) || image_count > MAX_IMAGES ||
+                class_count < 1 || class_count > MAX_WORDS*8) image_count = 0;
             for (i = 0; i < image_count; i++) begin
                 meta_offset[i] = meta_mem[3 + 4*i];
                 meta_nbeats[i] = meta_mem[4 + 4*i];
@@ -421,13 +450,15 @@ module prog_replay_env #(
                 if ($isunknown(meta_mem[3 + 4*i]) || $isunknown(meta_mem[4 + 4*i]) ||
                     $isunknown(meta_mem[5 + 4*i]) || $isunknown(meta_mem[6 + 4*i]) ||
                     meta_nbeats[i] <= 0 || meta_count[i] <= 0 ||
-                    meta_count[i] < class_count ||
-                    meta_nbeats[i] != (meta_count[i] + 7) / 8 ||
+                    meta_count[i] < class_count || meta_count[i] > MAX_WORDS*8 ||
+                    meta_count[i] % class_count != 0 ||
+                    meta_nbeats[i] != (meta_count[i] / class_count) * ((class_count + 7) / 8) ||
                     meta_offset[i] < 0 || meta_offset[i] >= MAX_WORDS ||
                     meta_nbeats[i] > MAX_WORDS - meta_offset[i] ||
-                    meta_pred[i] < 0 || meta_pred[i] >= meta_count[i])
+                    meta_pred[i] < 0 || meta_pred[i] >= meta_count[i]) begin
                     fail($sformatf("%s image %0d invalid logit metadata", name, i));
-                else begin
+                    meta_count[i] = 0;
+                end else begin
                     for (cidx = 0; cidx < i; cidx++) begin
                         if (meta_offset[i] < meta_offset[cidx] + meta_nbeats[cidx] &&
                             meta_offset[cidx] < meta_offset[i] + meta_nbeats[i])
@@ -532,13 +563,17 @@ module prog_replay_env #(
                 fail({name, " Stage 2 logit-count mismatch"});
 
             for (i = 0; i < image_count; i++) begin
-                if (meta_nbeats[i] != (meta_count[i] + 7) / 8 || meta_count[i] <= 0) begin
+                if (meta_count[i] <= 0) begin
                     fail($sformatf("%s image %0d inconsistent logit metadata", name, i));
                 end else begin
-                    pred = 0; best = lane8(got_mem[meta_offset[i]], 0);
-                    for (cidx = 1; cidx < meta_count[i]; cidx++) begin
-                        value = lane8(got_mem[meta_offset[i] + cidx/8], cidx%8);
-                        if ($isunknown(got_mem[meta_offset[i] + cidx/8]))
+                    // Compare in logical HWC order, ignoring each tile's padding.
+                    plane = meta_count[i] / class_count;
+                    pred = 0; best = -129;
+                    for (cidx = 0; cidx < meta_count[i]; cidx++) begin
+                        channel_idx = cidx % class_count;
+                        word_idx = meta_offset[i] + (channel_idx / 8) * plane + cidx / class_count;
+                        value = lane8(got_mem[word_idx], channel_idx % 8);
+                        if ($isunknown(got_mem[word_idx]))
                             fail({name, " unknown received logit"});
                         if (value > best) begin best = value; pred = cidx; end
                     end

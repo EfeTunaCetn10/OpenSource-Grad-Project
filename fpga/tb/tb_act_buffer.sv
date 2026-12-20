@@ -462,6 +462,12 @@ module tb_act_buffer;
         swap_rejected("aborted pass");
         do_soft_reset();
         write_pass(10,2,2,1,2,0);
+        // A completed tile loses its valid bit if a rewrite is interrupted.
+        abort_pass(2,2,0,2);
+        swap_rejected("aborted rewrite of completed tile");
+        $display("EDGE rewrite seq_error=%b frame_count=%0d",seq_error,frame_count);
+        do_soft_reset();
+        write_pass(10,2,2,0,2,0);
         swap(1,11,2,2,2);
         build_expected(10,2,2,2);
         read_layer(1,"L10 after aborted pass");

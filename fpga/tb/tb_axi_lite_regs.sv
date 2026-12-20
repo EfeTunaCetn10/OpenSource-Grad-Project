@@ -273,6 +273,14 @@ module tb_axi_lite_regs;
         check(value[1:0] == 2'b00, "START/SOFT_RESET did not self-clear");
         clear_errors();
 
+        // A zero strobe or strobes on reserved bytes must be a no-op.
+        axi_write(12'h040, 32'hdeadbeef, 4'h0, 1'b1, 0, 0);
+        axi_write(12'h044, 32'hdeadbeef, 4'h8, 1'b0, 1, 0);
+        axi_write(12'h048, 32'hdeadbeef, 4'hc, 1'b1, 2, 1);
+        axi_read(12'h0C4, 1, value);
+        $display("EDGE PARAM_STATUS after empty strobes = %08h", value);
+        check(value === 0, "empty strobes marked unwritten parameters valid");
+
         // Missing one word: no active register may change.
         for (i = 0; i < 8; i = i + 1) begin
             axi_write(12'h040 + i*16, 32'h2000_0000 + i, 4'hF, 1'b1, 1, 0);

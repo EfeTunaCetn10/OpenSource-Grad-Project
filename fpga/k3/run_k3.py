@@ -79,6 +79,25 @@ def emit_one_image(program: str) -> Path:
     return BUILD / name
 
 
+def stage2_program(program_dir: Path, index: int) -> Path:
+    """Apply the same full provenance/geometry/protocol checks as XSim replay."""
+    sys.path.insert(0, str(ROOT / "cnn_pipeline"))
+    try:
+        from verify_stage2_replay import validate
+        source = Path(os.environ.get("STAGE2_TEST_SOURCE_ROOT",
+                                     ROOT.with_name("OpenSource-Grad-Project")))
+        golden = Path(os.environ.get("STAGE2_TEST_GOLDEN_DIR", program_dir.parent / "golden"))
+        ptq = source / "cnn_pipeline/outputs/model_v3_48_deep_pool_refine_seed123_cpu_60epochs/insects/ptq"
+        files = validate(program_dir, golden, ptq, source, index)
+    finally:
+        sys.path.pop(0)
+    name = f"stage2_real_{index}"
+    for path in files:
+        shutil.copyfile(path, BUILD / path.name)
+    print(f"K3_VECTOR: program={name} images=1 source={program_dir} preflight=validated")
+    return BUILD / name
+
+
 def make_mutants(kind: str) -> tuple[Path, Path | None]:
     tb = HERE / "tb_k3_prog.sv"
     rtl_override: Path | None = None
@@ -119,12 +138,21 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--program", choices=("v3", "lenet", "bringup"), default="v3")
     parser.add_argument("--mutation", choices=("none", "length", "tlast"), default="none")
+    parser.add_argument("--stage2-program-dir", type=Path,
+                        help="run a frozen Stage 2 replay fixture instead of --program")
+    parser.add_argument("--stage2-image", type=int, choices=(0, 1, 2), default=0)
     args = parser.parse_args()
 
     if BUILD.exists():
         shutil.rmtree(BUILD)
     BUILD.mkdir(parents=True)
-    program_base = BUILD / "bringup" if args.program == "bringup" else emit_one_image(args.program)
+    if args.stage2_program_dir:
+        args.program = "stage2"
+        program_base = stage2_program(args.stage2_program_dir.resolve(), args.stage2_image)
+    elif args.program == "bringup":
+        program_base = BUILD / "bringup"
+    else:
+        program_base = emit_one_image(args.program)
     tb, rtl_override = make_mutants(args.mutation)
 
     env = os.environ.copy()
@@ -192,15 +220,23 @@ def main() -> int:
     simulated = time_matches[-1].strip() if time_matches else "not-reported"
     print(f"K3_RUN: mutation={args.mutation} wall_seconds={elapsed:.3f} simulated_time={simulated}")
 
-    pass_line = re.search(r"^PASS tb_k3_prog:.*$", sim_text, re.MULTILINE)
-    bad = re.search(r"^(?:K3-ERROR:|FAIL tb_k3_prog:|FATAL_ERROR:).*$", sim_text, re.MULTILINE)
-    if sim_rc != 0 or pass_line is None or bad is not None:
-        if pass_line is None:
-            print("K3_RUNNER_ERROR: PASS line absent")
+    results = re.findall(r"^PASS tb_k3_prog:.*$", sim_text, re.MULTILINE)
+    if len(results) != 1:
+        print(f"K3_RUNNER_ERROR: expected one result, got {len(results)}")
+        return 1
+    if args.stage2_program_dir:
+        meta = (BUILD / f"stage2_real_{args.stage2_image}_meta.mem").read_text().splitlines()
+        expected = ("PASS tb_k3_prog: images=1 passes=27 beats compared=2 "
+                    f"predicted classes={int(meta[6], 16)}")
+        if results[0].strip() != expected:
+            print(f"K3_RUNNER_ERROR: expected {expected}, got {results[0]}")
+            return 1
+    bad = re.search(r"^(?:K3-ERROR:|FAIL tb_k3_prog:|FATAL_ERROR:|ERROR:|Error:|Fatal:).*$", sim_text, re.MULTILINE)
+    if sim_rc != 0 or bad is not None:
         if bad is not None:
             print(f"K3_RUNNER_ERROR: simulator marker: {bad.group(0)}")
         return 1
-    print(pass_line.group(0))
+    print(results[0])
     return 0
 
 

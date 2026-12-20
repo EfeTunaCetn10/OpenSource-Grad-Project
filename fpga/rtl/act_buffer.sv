@@ -28,7 +28,7 @@
 // fixes the layer geometry h, w, tiles.  A later pass of the same layer with a
 // different geometry is rejected at wr_start; layer_swap is accepted only if
 // the mask is exactly tiles 0..tiles-1 (rewriting a tile is fine).  An
-// accepted swap clears the mask.  A pass aborted by soft_reset sets no bit.
+// accepted swap clears the mask.  A partial rewrite invalidates its tile.
 // rd_geom_* is the geometry rd_start will stream, changed only by an accepted
 // swap; rd_geom_valid says a complete layer has been swapped in.
 //
@@ -145,7 +145,7 @@ module act_buffer #(
     generate for (b=0; b<2; b=b+1) begin : g_buffer
         (* ram_style = "block" *) logic [LANES*8-1:0] mem [0:DEPTH-1];
         always_ff @(posedge clk) begin
-            if (wr_fire && buf_sel == b[0]) mem[wr_ptr] <= wr_data;
+            if (wr_fire && !soft_reset && buf_sel == b[0]) mem[wr_ptr] <= wr_data;
             if (rd_issue && buf_sel != b[0]) bank_q[b] <= mem[rd_addr];
         end
     end endgenerate
@@ -264,6 +264,11 @@ module act_buffer #(
                         lw_plane <= A_W'(wr_plane);
                         lw_tiles_m1 <= wr_tiles_q - 1'b1;
                         wstate <= W_IDLE;
+                    end else begin
+                        // A partial rewrite destroys the old tile. Keep the
+                        // other tiles valid for a retry after soft_reset.
+                        wl_mask <= wl_mask & ~(C_TILE_MAX'(1) << wr_tile_q);
+                        wl_full <= 1'b0;
                     end
                 end
                 default: wstate <= W_IDLE;
