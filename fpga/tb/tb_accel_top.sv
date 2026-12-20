@@ -54,7 +54,7 @@ module tb_accel_top;
         .s_axi_bready(bready), .s_axi_araddr(araddr), .s_axi_arvalid(arvalid),
         .s_axi_arready(arready), .s_axi_rdata(rdata), .s_axi_rresp(rresp),
         .s_axi_rvalid(rvalid), .s_axi_rready(rready),
-        .s_valid(s_valid), .s_ready(s_ready), .s_data(s_data), .s_last(s_last),
+        .s_valid(s_valid), .s_ready(s_ready), .s_data(s_data), .s_last(s_last), .s_keep(8'hff),
         .w_wr_en(w_wr_en), .w_wr_bank(w_wr_bank), .w_wr_addr(w_wr_addr),
         .w_wr_data(w_wr_data), .m_valid(m_valid), .m_ready(m_ready),
         .m_y_flat(m_y_flat), .m_lane_valid(m_lane_valid), .m_col(m_col),

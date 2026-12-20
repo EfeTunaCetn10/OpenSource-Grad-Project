@@ -44,7 +44,7 @@ module accel_axis (
     logic soft_reset;
 
     logic unused;
-    assign unused = ^{s_axi_awprot, s_axi_arprot, s_axis_tkeep,
+    assign unused = ^{s_axi_awprot, s_axi_arprot,
                       lane_valid, column, saturated, overflow, soft_reset};
     assign m_axis_tkeep = 8'hFF;
 
@@ -60,7 +60,7 @@ module accel_axis (
         .s_axi_rresp(s_axi_rresp), .s_axi_rvalid(s_axi_rvalid),
         .s_axi_rready(s_axi_rready),
         .s_valid(s_axis_tvalid), .s_ready(s_axis_tready),
-        .s_data(s_axis_tdata), .s_last(s_axis_tlast),
+        .s_keep(s_axis_tkeep), .s_data(s_axis_tdata), .s_last(s_axis_tlast),
         .w_wr_en(1'b0), .w_wr_bank(3'b000), .w_wr_addr(13'h0000),
         .w_wr_data(8'h00),
         .m_valid(m_axis_tvalid), .m_ready(m_axis_tready),

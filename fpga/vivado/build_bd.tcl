@@ -279,25 +279,26 @@ set ff [llength [get_cells -hierarchical -filter {REF_NAME =~ FD*}]]
 set bram [llength [get_cells -hierarchical -filter {REF_NAME =~ RAMB*}]]
 set dsp [llength [get_cells -hierarchical -filter {REF_NAME =~ DSP48*}]]
 
+puts "BD_IMPL: WNS=$wns WHS=$whs LUT=$lut FF=$ff BRAM=$bram DSP=$dsp"
+if {$wns < 0.0 || $whs < 0.0} {
+    puts stderr "ERROR: implementation timing failed"
+    exit 8
+}
+
 file mkdir $overlay_dir
 set bit_file [file join $project_dir ${project_name}.runs impl_1 ${bd_name}_wrapper.bit]
 if {![file exists $bit_file]} {
     puts stderr "ERROR: bitstream not found at $bit_file"
     exit 6
 }
-file copy -force $bit_file [file join $overlay_dir accel.bit]
 set hwh_candidates [glob -nocomplain -types f \
     [file join $project_dir ${project_name}.gen sources_1 bd $bd_name hw_handoff *.hwh]]
 if {[llength $hwh_candidates] != 1} {
     puts stderr "ERROR: expected one HWH file, found: $hwh_candidates"
     exit 7
 }
+file copy -force $bit_file [file join $overlay_dir accel.bit]
 file copy -force [lindex $hwh_candidates 0] [file join $overlay_dir accel.hwh]
 
-puts "BD_IMPL: WNS=$wns WHS=$whs LUT=$lut FF=$ff BRAM=$bram DSP=$dsp"
-if {$wns < 0.0 || $whs < 0.0} {
-    puts stderr "ERROR: implementation timing failed"
-    exit 8
-}
 close_project
 exit 0

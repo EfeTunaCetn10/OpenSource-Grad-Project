@@ -23,6 +23,7 @@ class FakeChannel:
         self.trace, self.kind = trace, kind
         self.payloads = list(payloads or [])
         self.outstanding = 0
+        self.idle = True
 
     def transfer(self, buf):
         self.trace.append((self.kind, len(buf)))

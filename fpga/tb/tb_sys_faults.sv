@@ -72,7 +72,7 @@ module tb_sys_faults;
         .s_axi_bready(bready), .s_axi_araddr(araddr), .s_axi_arvalid(arvalid),
         .s_axi_arready(arready), .s_axi_rdata(rdata), .s_axi_rresp(rresp),
         .s_axi_rvalid(rvalid), .s_axi_rready(rready),
-        .s_valid(s_valid), .s_ready(s_ready), .s_data(s_data), .s_last(s_last),
+        .s_valid(s_valid), .s_ready(s_ready), .s_data(s_data), .s_last(s_last), .s_keep(8'hff),
         .w_wr_en(w_wr_en), .w_wr_bank(w_wr_bank), .w_wr_addr(w_wr_addr),
         .w_wr_data(w_wr_data), .m_valid(m_valid), .m_ready(m_ready),
         .m_y_flat(m_y_flat), .m_lane_valid(m_lane_valid), .m_col(m_col),
@@ -219,14 +219,8 @@ module tb_sys_faults;
         if (st[2]) axi_write(12'h008, 4);
     endtask
 
-    // Poll STATUS until DONE or ERROR, no W1C (the caller inspects it first).
-    task automatic poll_stop(input int max_polls, output logic [31:0] stp);
-        int n = 0;
-        do begin axi_read(12'h008, stp); n++; end
-        while (!stp[2] && !stp[3] && n < max_polls);
-    endtask
-
-    // Poll STATUS until DONE only (a flag-only error does not stop the pass).
+    // ERROR may precede the registered abort by one clock. Sample the
+    // terminal state, then check all error bits and ABORTED at the caller.
     task automatic poll_done(input int max_polls, output logic [31:0] stp);
         int n = 0;
         do begin axi_read(12'h008, stp); n++; end
@@ -338,7 +332,7 @@ module tb_sys_faults;
         feed_n = 100;
         axi_write(12'h004, 1);
         fork feed_frame(); join_none
-        poll_stop(20000, st);
+        poll_done(20000, st);
         axi_read(12'h00C, st_e); axi_read(12'h024, st_d);
         $display("S7b short frame: STATUS=%08h ERROR=%02h ERR_DETAIL=%04h", st, st_e[7:0], st_d[15:0]);
         check(!st[1] && st[2] && st[3] && st[5] && st_e[7:0] == 8'h10 && st_d[15:0] == 16'h2000,
@@ -366,7 +360,7 @@ module tb_sys_faults;
         feed_n = 864;
         axi_write(12'h004, 1);
         fork feed_frame(); join_none
-        poll_stop(20000, st);
+        poll_done(20000, st);
         axi_read(12'h00C, value); axi_read(12'h024, st_d);
         $display("S4 bad pass: STATUS=%08h ERROR=%02h ERR_DETAIL=%04h", st, value[7:0], st_d[15:0]);
         check(!st[1] && st[2] && st[3] && st[5],
@@ -484,7 +478,7 @@ module tb_sys_faults;
         axi_write(12'h004, 1);
         // The engine still delivers a burst every ~2900 cycles until the pool and
         // register slice back up, so the abort comes ~8191 cycles after that.
-        poll_stop(40000, st);
+        poll_done(40000, st);
         axi_read(12'h00C, st_e); axi_read(12'h024, st_d);
         $display("S7c watchdog: STATUS=%08h ERROR=%02h ERR_DETAIL=%04h m_beats=%0d", st,
                  st_e[7:0], st_d[15:0], seen);

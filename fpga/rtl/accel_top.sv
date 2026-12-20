@@ -92,6 +92,7 @@ module accel_top #(
     input logic s_valid,
     output logic s_ready,
     input logic [63:0] s_data,
+    input logic [7:0] s_keep,
     input logic s_last,
     input logic w_wr_en,
     input logic [$clog2(ROWS)-1:0] w_wr_bank,
@@ -159,7 +160,9 @@ module accel_top #(
     logic start_ok, go, pass_busy, dst_done_seen, pass_done, dst_last_fire;
     logic [3:0] start_p;
     logic start_dec, start_bad_src;
-    logic dp_rst_n, dp_keep_count;
+    // Match the FPGA power-up INIT before the first synchronous reset edge.
+    logic dp_rst_n = 1'b0;
+    logic dp_keep_count;
     logic conv_busy;
     logic restart_error, restart_seen;
 
@@ -280,7 +283,10 @@ module accel_top #(
     assign ab_rd_ready = src_open && cfg_src_sel && src_ready;
     assign src_fire = src_valid && src_ready;
     // TLAST against the committed frame length (in_h*in_w*c_phys/8 beats).
-    assign tlast_early = src_fire && src_last && (src_rem != BEAT_W'(1));
+    // ADR-006 requires eight bytes on every beat, including the last.
+    // Report a short payload via ERROR[4] and ERR_DETAIL[13].
+    assign tlast_early = src_fire && ((src_last && (src_rem != BEAT_W'(1))) ||
+                                      (!cfg_src_sel && s_keep != 8'hff));
     assign tlast_late = src_fire && !src_last && (src_rem == BEAT_W'(1));
 
     // Inactive output rows are forced to zero.  lane_mask is the low
@@ -365,7 +371,7 @@ module accel_top #(
     // [2] ERR_ACC_OVF: requant overflow or lockstep failure (flag, no abort).
     // [3] ERR_CFG_WR_BUSY: register validator only.
     // [4] ERR_TLAST_EARLY: layer_ctrl bad tile-last / early window-done;
-    //     source s_last before the last expected beat (abort).
+    //     early source s_last or missing stream bytes (abort).
     // [5] ERR_TLAST_LATE: layer_ctrl changed active columns; last expected
     //     source beat without s_last, or act_buffer read words left at pass
     //     end (flag, the frame data is complete).

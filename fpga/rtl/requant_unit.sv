@@ -500,8 +500,8 @@ module requant_unit #(
             $error("PROD_W must hold the signed product");
         // ADR-003 allows n in [0, 63], so the largest half-ULP sets bit 62
         // and the indexed assignment in the S2 block needs room for it.
-        if (PROD_W < 63)
-            $error("PROD_W must hold the half-ULP of the largest shift (n = 63)");
+        if (PROD_W < 64)
+            $error("PROD_W needs a sign bit above half-ULP bit 62 (n = 63)");
         if (LAT != 5)
             $warning("This implementation has S0..S4 latency; LAT is expected to be 5");
     end
